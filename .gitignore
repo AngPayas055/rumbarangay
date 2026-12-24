@@ -8,3 +8,10 @@ view.jpg
 backend/dist/
 .env
 .env.local
+.env.production
+.env.production.*
+.env.*.local
+*.key
+*.pem
+deploy/certs/
+deploy/acme/

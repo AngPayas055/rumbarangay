@@ -111,9 +111,12 @@ export function Multiplayer({ close }: { close: () => void }) {
     try {
       const { Client } = await import("colyseus.js");
       if (!current.active) return;
-      const client = new Client(
-        process.env.NEXT_PUBLIC_LOBBY_URL || "ws://localhost:2567",
-      );
+      const endpoint =
+        process.env.NEXT_PUBLIC_LOBBY_URL ||
+        (location.protocol === "https:"
+          ? "wss://" + location.host
+          : "ws://" + location.hostname + ":2567");
+      const client = new Client(endpoint);
       function attach(room: Room) {
         if (!current.active) {
           void room.leave();

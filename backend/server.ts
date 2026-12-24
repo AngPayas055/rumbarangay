@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { isIP } from "node:net";
 import { Server, matchMaker } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
 import { z } from "zod";
@@ -24,11 +25,25 @@ const grace = z.coerce
   .min(1)
   .max(120)
   .parse(process.env.GRACE_SECONDS ?? 15);
-const origins = (
-  process.env.FRONTEND_ORIGINS ?? "http://localhost:3000,http://127.0.0.1:3000"
-)
+const production = process.env.NODE_ENV === "production";
+const origins = z
+  .string()
+  .min(1)
+  .parse(
+    process.env.FRONTEND_ORIGINS ??
+      (production ? undefined : "http://localhost:3000,http://127.0.0.1:3000"),
+  )
   .split(",")
-  .map((s) => new URL(s.trim()).origin);
+  .map((s) => {
+    const url = new URL(s.trim());
+    if (
+      !["http:", "https:"].includes(url.protocol) ||
+      (production && url.protocol !== "https:") ||
+      url.origin !== s.trim()
+    )
+      throw Error("Expected an exact frontend origin without a path");
+    return url.origin;
+  });
 const http = createServer();
 const transport = new WebSocketTransport({
   server: http,
@@ -71,7 +86,14 @@ http.on("request", async (req, res) => {
     res.writeHead(404);
     return fail("Unknown route");
   }
-  const ip = req.socket.remoteAddress ?? "";
+  // Only enable on a private network where Nginx overwrites X-Real-IP.
+  const forwarded = req.headers["x-real-ip"];
+  const ip =
+    process.env.TRUST_PROXY === "1" &&
+    typeof forwarded === "string" &&
+    isIP(forwarded)
+      ? forwarded
+      : (req.socket.remoteAddress ?? "");
   const count = (attempts.get(ip) ?? 0) + 1;
   attempts.set(ip, count);
   if (count > 120) return fail("Slow down");
@@ -109,4 +131,6 @@ http.on("request", async (req, res) => {
     );
   }
 });
-void server.listen(port).then(() => console.log("Lobby listening on", port));
+void server
+  .listen(port, process.env.BIND_ADDRESS)
+  .then(() => console.log("Lobby listening on", port));

@@ -8,6 +8,7 @@ const browser = await chromium.launch({
 try {
   for (const mobile of [false, true]) {
     const p = await browser.newPage({
+      ignoreHTTPSErrors: process.env.LOCAL_TEST_TLS === "1",
       hasTouch: mobile,
       viewport: mobile
         ? { width: 667, height: 375 }

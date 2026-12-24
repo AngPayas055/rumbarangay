@@ -56,6 +56,8 @@ Voluntary departure transfers host to the earliest remaining connected driver. U
 
 ## Deployment after review
 
+For the complete single-instance Docker deployment, use [DEPLOYMENT.md](DEPLOYMENT.md). The following instructions cover running the backend separately.
+
 Build from a checkout containing backend, shared, game and public/geo. Use a long-running Node service with backend as its working directory.
 
 ```sh

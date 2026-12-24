@@ -1,5 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { Client } from "colyseus.js";
+const gameURL = process.env.GAME_URL || "http://localhost:3000";
+const lobbyURL = process.env.LOBBY_URL || "ws://localhost:2567";
 const browser = await chromium.launch({
   channel: "msedge",
   args: ["--enable-unsafe-swiftshader"],
@@ -7,6 +9,7 @@ const browser = await chromium.launch({
 const click = (p, name) => p.getByRole("button", { name, exact: true }).click();
 async function driver(name, mobile = false) {
   const p = await browser.newPage({
+    ignoreHTTPSErrors: process.env.LOCAL_TEST_TLS === "1",
     hasTouch: mobile,
     viewport: mobile
       ? { width: 667, height: 375 }
@@ -14,7 +17,7 @@ async function driver(name, mobile = false) {
   });
   p.setDefaultTimeout(18000);
   p.on("pageerror", (e) => console.log(e.message));
-  await p.addInitScript(() => {
+  await p.addInitScript((endpoint) => {
     const WS = window.WebSocket;
     window.WebSocket = class extends WS {
       send(data) {
@@ -32,11 +35,11 @@ async function driver(name, mobile = false) {
       }
       constructor(...args) {
         super(...args);
-        if (String(args[0]).includes("2567")) window.lobbySocket = this;
+        if (new URL(args[0]).origin === endpoint) window.lobbySocket = this;
       }
     };
-  });
-  await p.goto("http://localhost:3000");
+  }, new URL(lobbyURL).origin);
+  await p.goto(gameURL);
   if (mobile) await click(p, "Continue without fullscreen");
   await click(p, "Multiplayer");
   await p.getByLabel("Nickname").fill(name);
@@ -103,7 +106,7 @@ try {
   const extras = [];
   try {
     for (let n = 1; n <= 7; n++) {
-      const client = new Client("ws://localhost:2567");
+      const client = new Client(lobbyURL);
       const room = await client.joinById(code, {
         nickname: "Driver " + n,
         kart: {
