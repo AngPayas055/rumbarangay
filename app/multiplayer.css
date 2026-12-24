@@ -1,0 +1,136 @@
+.online {
+  margin: auto;
+  width: min(100%, 620px);
+  padding: clamp(14px, 3vw, 30px);
+  background: #0e2342;
+  border: 1px solid #61e4dd88;
+  border-radius: 18px;
+  color: white;
+  font: bold 16px Arial;
+}
+.online .lobbyBar,
+.driverRow,
+.gridActions {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.online .lobbyBar strong,
+.online h2 {
+  color: #60ffe2;
+}
+.race-panel .online h1 {
+  font-size: clamp(34px, 7vw, 64px);
+  margin: 14px 0 22px;
+}
+.online b {
+  font-size: 24px;
+  color: #ffdc36;
+  letter-spacing: 3px;
+  user-select: text;
+}
+.online fieldset,
+.online label {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 12px 0;
+}
+.online input,
+.online select,
+.online button {
+  background: #183759;
+  color: white;
+  min-width: 0;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #6281a4;
+  border-radius: 8px;
+  user-select: text;
+  font-size: 16px;
+}
+.online button {
+  cursor: pointer;
+  user-select: none;
+}
+.online button:hover {
+  outline: 2px solid white;
+}
+.online .lobbyBar button,
+.online .gridActions button {
+  width: auto;
+  flex: auto;
+}
+.online .lobbyBar button {
+  flex: none;
+}
+.online .go {
+  color: #081b32;
+  background: #ffdc36;
+}
+.online button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.online .exit {
+  background: transparent;
+  border: none;
+  color: #9de5ea;
+  margin-top: 10px;
+}
+.online p {
+  color: #ffdc36;
+  margin: 12px 0;
+}
+.driverRow {
+  padding: 10px 0;
+  border-bottom: 1px solid #395275;
+  font-size: 14px;
+}
+.driverRow strong {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.driverRow i {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-left: 3px;
+  vertical-align: middle;
+  border: 1px solid white;
+  border-radius: 50%;
+}
+.gridActions {
+  margin-top: 10px;
+}
+@media (min-width: 541px) {
+  .circuitScreen .choices button {
+    min-width: 0;
+    font-size: clamp(15px, 2.7vw, 28px);
+    padding: clamp(6px, 1.4vw, 14px);
+  }
+}
+.netStatus {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  pointer-events: none;
+  padding: 7px 12px;
+  background: #081b32ed;
+  border-radius: 10px;
+  font: bold 14px Arial;
+  color: #60ffe2;
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .netStatus {
+    top: auto;
+    bottom: 6px;
+    font-size: 11px;
+    padding: 5px;
+  }
+}

@@ -1,3 +1,4 @@
+import { useNetwork } from "../game/network";
 import { Garage } from "./garage";
 import { garage } from "../game/garage";
 import { levelsAI } from "../game/driver";
@@ -211,6 +212,13 @@ export function ModeSelection() {
               </p>
             </button>
           )}
+          <button
+            aria-label="Multiplayer"
+            onClick={() => useNetwork.setState({ open: true })}
+          >
+            <small>04 / ONLINE</small>Multiplayer
+            <p>Private room / 2-8 players</p>
+          </button>
         </div>
         <div className="credit">
           <Attribution />

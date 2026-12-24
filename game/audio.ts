@@ -54,7 +54,7 @@ type Voice = {
   gain: GainNode;
   pan?: StereoPannerNode;
 };
-type Rival = Field["bots"][number];
+type Rival = { kart: Kart };
 const buses: Bus[] = ["engine", "effects", "ambience", "music"];
 
 export class GameAudio {
@@ -270,13 +270,13 @@ export class GameAudio {
     this.cooldown = 0;
     this.phase = "";
   }
-  private rivals(field: Field | undefined, k: Kart) {
+  private rivals(field: Field | undefined, k: Kart, peers?: Iterable<Rival>) {
     const near = this.nearby;
     near.length = 0;
     const limit = preferences.getState().quality === "Low" ? 2 : 3;
-    if (field)
-      for (const r of field.bots) {
-        if (r.done) continue;
+    if (field || peers)
+      for (const r of peers ?? field!.bots) {
+        if ("done" in r && r.done) continue;
         const d = (r.kart.x - k.x) ** 2 + (r.kart.z - k.z) ** 2;
         if (d > 45 ** 2) continue;
         let i = near.length;
@@ -316,6 +316,7 @@ export class GameAudio {
     impact: number,
     rough: boolean,
     coastal: boolean,
+    peers?: Iterable<Rival>,
   ) {
     if (!this.ctx || this.ctx.state !== "running") return;
     if (this.run !== r.splits) {
@@ -420,7 +421,7 @@ export class GameAudio {
     const ambient = preferences.getState().environment;
     this.loop("coast", "ambience", ambient && coastal ? 0.37 : 0);
     this.loop("grove", "ambience", ambient && !coastal ? 0.28 : 0);
-    this.rivals(field, k);
+    this.rivals(field, k, peers);
   }
   dispose() {
     this.unsubscribe();

@@ -1,3 +1,5 @@
+import { useNetwork } from "./network";
+import { idle } from "../shared/drive";
 import { ground } from "./surface";
 import { garage, restoreGarage } from "./garage";
 import { workshop } from "./workshop";
@@ -138,11 +140,15 @@ export function start(
           switchStart = performance.now();
           acc = 0;
         }
-        const { scene, draw, camera, rivals, fx } = active;
+        const { scene, draw, camera, rivals, fx, peers } = active;
+        const network = useNetwork.getState().drive;
+        const paint = network?.lobby.players.find((p) => p.id === network.id)
+          ?.kart.paint;
         if (switching) {
+          if (network) peers(network.others, k, 0);
           rivals(game.field, k);
           const start = ground(k, current);
-          draw(k, 0, start.y, Math.atan(start.slope));
+          draw(k, 0, start.y, Math.atan(start.slope), paint);
           camera(k, !!s.far, 1, start.y, start.slope);
           scene.render();
           if (!scene.isReady()) {
@@ -151,6 +157,7 @@ export function start(
             return;
           }
           switching = false;
+          network?.ready();
           race.prepare(performance.now());
         }
 
@@ -161,15 +168,21 @@ export function start(
         const delta = race.advance(performance.now());
         if (priorLight !== Math.ceil(race.remaining / 1000)) last = -Infinity;
         const paused = race.phase !== "racing";
-        if (takeReset() && !paused) {
+        const controls = network && paused ? idle : input();
+        if (network) {
+          network.advance(dt, controls, takeReset() && !paused);
+          Object.assign(k, network.local);
+          peers(network.others, k, dt);
+          acc = 0;
+        } else if (takeReset() && !paused) {
           if (race.mode !== "practice") {
             race.recover(k);
             acc = 0;
           } else reset(k, current);
         }
-        if (!paused)
+        if (!paused && !network)
           acc += race.mode !== "practice" ? Math.min(delta, 0.1) : dt;
-        const controls = input();
+
         while (!paused && acc >= cfg.dt) {
           if (game.field) {
             acc -= cfg.dt;
@@ -222,6 +235,7 @@ export function start(
           paused ? 0 : dt,
           road.y,
           Math.atan(gradient * Math.cos(k.yaw - yaw)),
+          paint,
         );
         const impact = paused ? 0 : k.impact;
         k.impact = 0;
@@ -234,6 +248,7 @@ export function start(
           impact,
           road.distance >= current.road,
           current.coastal?.(road.index) ?? false,
+          network?.others.values(),
         );
         fx(
           race,
@@ -242,6 +257,7 @@ export function start(
           road.y,
           gradient * Math.cos(k.yaw - yaw),
           impact,
+          network?.others.values(),
         );
         camera(k, far, dt, road.y, gradient * Math.cos(k.path - yaw), impact);
         scene.render();

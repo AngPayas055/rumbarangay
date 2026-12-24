@@ -4,3 +4,7 @@ next-env.d.ts
 *.tsbuildinfo
 .tests
 view.jpg
+
+backend/dist/
+.env
+.env.local

@@ -10,7 +10,9 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Part } from "./art";
 import type { Field } from "./field";
 import type { Kart } from "./state";
-import { vehicle } from "./kart";
+import type { Remote } from "./network";
+import type { Track } from "./registry";
+import { display, vehicle } from "./kart";
 import { ground } from "./surface";
 
 export function opponents(scene: Scene, make: Part) {
@@ -60,32 +62,7 @@ export function opponents(scene: Scene, make: Part) {
     );
     for (const j of jets) j.rotation.x = Math.PI / 2;
     // One cached nameplate per kart. The depth buffer hides it behind scenery.
-    const tag = CreatePlane(name, { width: 3.2, height: 0.88 }, scene);
-    const mat = new StandardMaterial(name, scene);
-    const texture = new DynamicTexture(
-      name,
-      { width: 256, height: 70 },
-      scene,
-      true,
-    );
-    const c = texture.getContext();
-    c.fillStyle = "#091d38";
-    c.fillRect(0, 0, 256, 70);
-    c.fillStyle = "#" + color;
-    c.fillRect(0, 61, 256, 9);
-    c.fillStyle = "#ffffff";
-    c.font = "bold 47px Arial";
-    Object.assign(c, { textAlign: "center" });
-    c.fillText(name, 128, 48, 242);
-    texture.update();
-    mat.diffuseTexture = texture;
-    mat.disableLighting = true;
-    mat.emissiveColor = Color3.White();
-    tag.material = mat;
-    tag.isPickable = false;
-    tag.billboardMode = Mesh.BILLBOARDMODE_ALL;
-    tag.parent = root;
-    tag.position.y = 2.36;
+    const tag = nameplate(scene, root, name, color);
     return { root, jets, tag, view: new Vector3(), size: 0 };
   }
   const labels: typeof models = [];
@@ -152,6 +129,84 @@ export function opponents(scene: Scene, make: Part) {
         jet.scaling.set(0.22, k.boost ? 1.9 : 0.16, 0.22);
         jet.position.z = -1.65 - jet.scaling.y / 2;
       }
+    }
+  };
+}
+
+function nameplate(
+  scene: Scene,
+  root: TransformNode,
+  name: string,
+  color: string,
+) {
+  const tag = CreatePlane(name, { width: 3.2, height: 0.88 }, scene);
+  const mat = new StandardMaterial(name, scene);
+  const texture = new DynamicTexture(
+    name,
+    { width: 256, height: 70 },
+    scene,
+    true,
+  );
+  const c = texture.getContext();
+  c.fillStyle = "#091d38";
+  c.fillRect(0, 0, 256, 70);
+  c.fillStyle = "#" + color;
+  c.fillRect(0, 61, 256, 9);
+  c.fillStyle = "#ffffff";
+  c.font = "bold 47px Arial";
+  Object.assign(c, { textAlign: "center" });
+  c.fillText(name, 128, 48, 242);
+  texture.update();
+  mat.diffuseTexture = texture;
+  mat.disableLighting = true;
+  mat.emissiveColor = Color3.White();
+  tag.material = mat;
+  tag.isPickable = false;
+  tag.billboardMode = Mesh.BILLBOARDMODE_ALL;
+  tag.parent = root;
+  tag.position.y = 2.36;
+  return tag;
+}
+export function onlineKarts(scene: Scene, make: Part, course: Track) {
+  function create(r: Remote) {
+    const render = display(scene, make, true);
+    const root = render(r.kart, r.player.kart.paint, 0);
+    const tag = nameplate(
+      scene,
+      root,
+      r.player.nickname,
+      r.player.kart.paint.body,
+    );
+    return { root, render, tag };
+  }
+  const models = new Map<string, ReturnType<typeof create>>();
+  return (others: Map<string, Remote>, local: Kart, dt: number) => {
+    for (const [id, m] of models)
+      if (!others.has(id)) {
+        m.tag.dispose(false, true);
+        m.root.dispose();
+        models.delete(id);
+      }
+    for (const [id, r] of others) {
+      let m = models.get(id);
+      if (!m) {
+        m = create(r);
+        models.set(id, m);
+      }
+      const k = r.kart,
+        d = Math.hypot(k.x - local.x, k.z - local.z);
+      m.root.setEnabled(d < 260);
+      if (d >= 260) continue;
+      const road = ground(k, course);
+      m.render(
+        k,
+        r.player.kart.paint,
+        dt,
+        road.y,
+        Math.atan(road.slope * Math.cos(k.yaw - road.yaw)),
+      );
+      m.tag.isVisible = d < 80;
+      m.tag.scaling.setAll(Math.min(1.8, 0.47 + d * 0.023));
     }
   };
 }

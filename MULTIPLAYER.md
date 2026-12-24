@@ -1,0 +1,97 @@
+﻿# Private rooms · Phases 10.1 through 10.3
+
+The Git root is the existing frontend directory. Local tag `v1.0.0-singleplayer` points to `2b1060746942a0caf94d6d014daed4444e85ae33` on main. Multiplayer work lives on `feature/multiplayer-foundation`.
+
+## Local development
+
+Use Node 22.17 or compatible newer Node 22 and npm. Run these commands from the Git root in separate terminals.
+
+```sh
+npm ci
+npm run dev
+```
+
+```sh
+cd backend
+npm ci
+npm run dev
+```
+
+The backend compiles once and watches its compiled JavaScript. After editing TypeScript, rerun `npm run build` in backend or run `npx tsc --watch` there in another terminal. The server needs the shared protocol, game physics and circuit files. It runs without Next or the frontend dependency install.
+
+Use http://localhost:3000 and check http://localhost:2567/health. Defaults work without env files. For overrides copy the root .env.example to .env.local and backend/.env.example to backend/.env. Restart after changing settings.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| NEXT_PUBLIC_LOBBY_URL | ws://localhost:2567 | Public backend address embedded at frontend build time |
+| PORT | 2567 | HTTP and WebSocket port |
+| FRONTEND_ORIGINS | http://localhost:3000,http://127.0.0.1:3000 | Comma-separated browser origins including scheme and port |
+| TICK_HZ | 30 | Fixed simulation rate. Supported values are 20, 24, 30, 40 and 60 |
+| GRACE_SECONDS | 15 | Reconnection seat hold, 1 through 120 seconds |
+
+For a phone on a LAN, use the development machine's reachable address in the public URL and add the phone's frontend origin to the allowlist. Clipboard access can require HTTPS. The code remains selectable.
+
+## How to play and how state works
+
+1. Open Multiplayer in two separate browser sessions. Enter guest nicknames. Create Room in one and enter its six-character code in the other.
+2. The host selects San Juanico, Marilaque Mountain or Route 955 Highland. A circuit change clears everyone's readiness. Open Garage to change the current kart or paint. Opening it clears your ready flag. Closing it sends your selected model and body, accent and spoiler colors. Garage preferences are shared with single-player.
+3. Each driver selects Ready. At least two drivers must be present, connected and ready. Only the host can enter preparation. The room locks and each browser loads the selected circuit. Every scene must render and report ready before the server starts driving. A failed load, departure during preparation or 60-second timeout returns the group to the lobby.
+4. Use the usual controls. Pause releases your inputs while other drivers continue. Pause > Main Menu leaves the session. An active drive continues until the last driver leaves. There are no multiplayer results, collisions between karts, or late joins.
+
+Next loads the Colyseus client on demand. HTTP accepts only private creation, joining by code and reconnecting by token. The server reserves a seat and Colyseus upgrades the connection over WebSocket. The room code is the room ID. The server samples a restricted alphabet, checks a process-local set before allocation and releases the code on disposal.
+
+The room accepts validated commands and broadcasts complete lobby snapshots for up to eight players. Session IDs identify the sender. No command accepts another driver's ID, a race result or arbitrary state. After loading, the client sends sequenced gas, brake, turn, drift, nitro and recovery requests. The server binds inputs to the socket, checks the run and sequence, and applies the most recent valid input. It ignores stale sequences, limits recovery to once per second and releases held inputs after roughly 250 ms of silence.
+
+## Shared driving
+
+The server and the client use the same staggered grid, model stats, collision boundaries and 120 Hz physics. At 30 Hz each server tick runs four physics substeps. Catch-up is bounded to five ticks. Each snapshot contains the tick, run, kart states, current controls, reset revisions and acknowledged sequences. Elevation and pitch are sampled from the same track surface in each renderer.
+
+The frontend uses the Practice HUD and scene lifecycle. During online play the engine bypasses standalone simulation and uses the network driver. It reconciles against the authoritative kart, replays unacknowledged inputs and eases small visual corrections. Recovery, large corrections over eight metres and reconnects can snap. A rolling buffer renders remote karts about 100 ms behind, varying playback speed slightly with jitter. Prediction stops after 500 ms without frames. The network display shows application round-trip time, including scheduling delay.
+
+Remote karts use the same painted vehicle renderer and animated wheels, steering and nitro. Nearby opponents share the particle pool and existing engine audio channels. Audio prioritizes the nearest two or three within 45 m. Nameplates are visible within 80 m and meshes within 260 m. The minimap follows the player's visibility setting and covers the entire circuit.
+
+During a connection interruption the server releases that driver's controls and keeps simulating. Other clients dispose of the disconnected mesh and label. Reconnection restores the same session and current authoritative position.
+
+Voluntary departure transfers host to the earliest remaining connected driver. Unexpected disconnect cancels preparation and reserves the guest's seat and host role through the grace period. A successful return keeps the same membership and resets readiness. On expiry the seat is removed and host migration runs. Colyseus automatically disposes empty rooms after outstanding reservations and cleanup timers expire. Colyseus handles graceful termination signals.
+
+## Deployment after review
+
+Build from a checkout containing backend, shared, game and public/geo. Use a long-running Node service with backend as its working directory.
+
+```sh
+npm ci
+npm run build
+npm prune --omit=dev
+npm start
+```
+
+Keep ../public/geo available relative to backend at runtime. Use the same circuit revision on both services.
+
+Run one instance. Set PORT, GRACE_SECONDS and FRONTEND_ORIGINS for the target environment. Terminate TLS at the platform or proxy and forward HTTP and WebSocket upgrades on all paths to the same service. Use GET /health as the probe. Set NEXT_PUBLIC_LOBBY_URL to the public wss:// host before building the frontend. Verify two sessions through that host before releasing. No deployment or remote Git operations were performed.
+
+## Verification and limitations
+
+From the root, run `npx tsc --noEmit`, `npm run lint`, `npm test` and `npm run build`. In backend run `npm run typecheck`, `npm run lint`, `npm test` and `npm run build`. Backend tests start isolated processes on ports 2598 and 2599.
+
+With the default local services running and Edge installed, run `node multiplayer-test.mjs`, `node circuits-test.mjs` and `node garage-test.mjs`. For `node mobile-test.mjs` set GAME_URL to http://localhost:3000.
+
+- Local type checks, lint, automated suites and production builds passed for both packages.
+- Across two local 30 Hz runs, independent WebSocket clients measured 29.7 to 30.1 Hz for two on San Juanico, 29.6 to 30.3 Hz for four on Marilaque and 30.2 to 30.3 Hz for eight on Route 955. Eight-kart physics took 0.058 to 0.236 ms at the 95th percentile across the circuits, excluding encoding, transport and rendering. Tests compared physics against standalone steps and sampled all three centerlines at intervals of at most one metre.
+- The two-context browser test also checks driving, customization, minimap movement, reconnection and departure. Set MAP to juanico, marilaque or highland to choose the circuit. The test injects 70 to 105 ms of outbound delay. A separate 60 FPS synthetic test varies both directions with ordered bursts. Peak per-frame travel during three seconds of straight acceleration was 0.798 m local and 0.680 m remote.
+- Four- and eight-client tests use SDK connections. Eight simultaneous GPU renderers, subjective audio quality, prolonged Internet stalls and sustained server capacity were not benchmarked. WebSocket delivery can stall behind lost packets. Full snapshots trade bandwidth for simplicity.
+- The backend integration test covered health, origin rejection, sanitization, invalid commands, host restrictions, readiness resets, preparation, reconnection, capacity, migration after timeout, rate limiting and cleanup.
+- Independent Edge contexts passed code copying, invalid code handling, joining, kart and paint sync, readiness, preparation, forced socket closure and recovery, explicit migration and offline Practice. Seven additional SDK guests filled the remaining seats for the full-room UI check.
+- Desktop and touch circuit tests passed across all three modes on all three featured tracks. Garage and mobile checks passed. Touch testing used emulation. No physical-device or production-network testing was performed.
+
+Rooms disappear on server restart. Reconnection uses an in-memory token in the active page and does not survive reload. Duplicate submissions are guarded per active page. Separate tabs are independent guests and may share a nickname. A code grants access to anyone who knows it. Browser origin checks allow native clients without Origin. The server limits each socket to 20 lobby commands per second plus a separate input and ping budget of 2 times TICK_HZ plus 6 per second and each direct peer address to 120 seat requests per minute. A reverse proxy may share this budget across users. Plan proxy-side traffic controls before scaling.
+
+## Files
+
+- backend/driving.ts and shared/drive.ts implement the authoritative tick, grid and input protocol. game/network.ts handles prediction and interpolation. backend/driving.test.ts and network-test.ts cover synchronization and physics.
+- game/engine.ts, session.ts, scene.ts, kart.ts, opponents.ts, audio.ts and effects.ts connect the shared drive to rendering and sound. app/page.tsx, menu.tsx and minimap.tsx integrate driving with the HUD.
+
+- app/race-ui.tsx and app/garage.tsx connect the menu and Garage. app/multiplayer.tsx and app/multiplayer.css implement the lobby.
+- shared/lobby.ts defines the protocol. backend/server.ts handles HTTP, transport and configuration. backend/lobby.ts owns validation and lifecycle.
+- backend/lobby.test.ts and multiplayer-test.mjs cover server and browser flows.
+- Root and backend package manifests, lockfiles, TypeScript configs and env examples configure builds. backend/eslint.config.mjs configures server lint. .gitignore excludes local settings and generated output.
+

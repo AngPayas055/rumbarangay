@@ -1,3 +1,4 @@
+import { useNetwork, closeOnline } from "./network";
 import { garage } from "./garage";
 import { preferences } from "./preferences";
 import { Field } from "./field";
@@ -90,7 +91,10 @@ export function session(k: Kart) {
       race.course = practice;
     else if (course && race.phase === "selection") race.course = course;
     if (!race.select(mode, k, performance.now())) return;
-    k.model = garage.getState().selected;
+    const network = useNetwork.getState().drive;
+    if (!mode && network) closeOnline();
+    if (mode && network) Object.assign(k, network.local);
+    else k.model = garage.getState().selected;
     finalized = false;
     lastPosition = until = 0;
     finalStretch = false;
