@@ -2,7 +2,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { districtArt } from "./district-art";
 import { nearCampus } from "./hospital";
 import { nearest } from "./track";
-import geo from "../public/geo/juanico.json";
+import type { StraitData } from "./registry";
 
 type Point = { x: number; z: number };
 type Frame = Point & { yaw: number; y: number };
@@ -31,7 +31,7 @@ const white = "fff2ce",
   teal = "0d797c",
   yellow = "ffb925",
   dark = "263744";
-export function districts(scene: Scene, route: Frame[]) {
+export function districts(scene: Scene, route: Frame[], geo: StraitData) {
   const { place, label, finish } = districtArt(scene);
   const { mid, spine, points, land } = geo;
   const distance = (p: Point) => nearest(p.x, p.z, points).distance;
@@ -300,7 +300,7 @@ export function districts(scene: Scene, route: Frame[]) {
       const site = offset(p, s * ((town ? 25 : 34) + random() * 5));
       if (
         !inside(site, ring) ||
-        nearCampus(site.x, site.z) ||
+        nearCampus(geo.hospital, site.x, site.z) ||
         distance(site) < 24
       )
         continue;
@@ -320,7 +320,7 @@ export function districts(scene: Scene, route: Frame[]) {
           distance(curb) > 13.7 &&
           distance(offset(p, s * 10.8, -12)) > 10 &&
           distance(offset(p, s * 10.8, 12)) > 10 &&
-          !nearCampus(curb.x, curb.z)
+          !nearCampus(geo.hospital, curb.x, curb.z)
         ) {
           const { block: b } = lot(curb, p.yaw);
           b("c7bda4", 0, 0.03, 0, 7.8, 0.18, 23.8);
@@ -365,7 +365,7 @@ export function districts(scene: Scene, route: Frame[]) {
           if (
             inside(hill, ring) &&
             distance(hill) > 105 &&
-            !nearCampus(hill.x, hill.z, true)
+            !nearCampus(geo.hospital, hill.x, hill.z, true)
           )
             place(
               pick(["368969", "488e62", "347565"]),
@@ -391,13 +391,14 @@ export function districts(scene: Scene, route: Frame[]) {
     if (p.y > 0.2) continue;
     const a = offset(p, 11.4),
       b = offset(q, 11.4);
-    if (distance(a) < 10.9 || nearCampus(a.x, a.z)) continue;
+    if (distance(a) < 10.9 || nearCampus(geo.hospital, a.x, a.z)) continue;
     const { block } = lot(a, p.yaw);
     block("78838a", 0, 5, 0, 0.32, 10, 0.32);
     block("525967", 0, 9.6, 0, 2.6, 0.22, 0.2);
     block("535f69", -1, 7.4, 0, 2.3, 0.17, 0.24, 0, -0.18);
     block("fff4b0", -2.3, 7.58, 0, 1.1, 0.26, 0.48);
-    if (q.y > 0.2 || distance(b) < 10.9 || nearCampus(b.x, b.z)) continue;
+    if (q.y > 0.2 || distance(b) < 10.9 || nearCampus(geo.hospital, b.x, b.z))
+      continue;
     for (const s of [-1, 1]) {
       const dx = b.x - a.x,
         dz = b.z - a.z;
@@ -420,7 +421,7 @@ export function districts(scene: Scene, route: Frame[]) {
   for (let i = 0; i < 650; i++) {
     const site = { x: random() * 900 - 475, z: random() * 930 - 450 };
     const island = land.findIndex((r) => inside(site, r));
-    if (island < 0 || nearCampus(site.x, site.z, true)) continue;
+    if (island < 0 || nearCampus(geo.hospital, site.x, site.z, true)) continue;
     const gap = distance(site);
     if (gap < 48) continue;
     if (island < 2 && gap > 115 && i % 6 === 0)

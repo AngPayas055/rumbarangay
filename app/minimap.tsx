@@ -92,7 +92,7 @@ function RaceGates() {
   return (
     <>
       {gates.map((gate, i) => {
-        if (environment === "strait" && next !== i) return null;
+        if (environment !== "circuit" && next !== i) return null;
         const { x, y } = map.project(gate);
         return (
           <circle

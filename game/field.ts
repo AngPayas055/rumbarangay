@@ -182,7 +182,6 @@ export class Field {
         k,
         driver ? driver.drive(k, this.road, this.racers) : controls,
         race.course,
-        !driver,
       );
       if (r.reset) race.recover(k);
     }
@@ -202,7 +201,7 @@ export class Field {
         k.x -= depth * edge.x;
         k.z -= depth * edge.z;
       }
-      race.move(a.prior, k, endMs);
+      if (!a.reset) race.move(a.prior, k, endMs);
       a.done = race.phase === "finished";
     }
     if (racing && (--this.sampleIn <= 0 || this.racers[0].done)) {

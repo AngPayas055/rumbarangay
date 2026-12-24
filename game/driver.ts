@@ -33,16 +33,18 @@ export function navigation(course: Track) {
     const b = points[(i + 1) % n];
     return Math.atan2(b.x - a.x, b.z - a.z);
   });
-  // San Juanico samples are spaced about four metres apart. Look through
-  // the next 60 m using route order, including across the closing seam.
+  // Convert metre lookahead to local samples on uniformly spaced racing lines.
+  const spacing = course.length / n;
   return points.map((p, i) => {
-    const at = (offset: number) => heading[(i + offset) % n];
+    const at = (offset: number) =>
+      heading[(i + Math.round((offset * 4) / spacing)) % n];
     const curve = (d: number) => wrap(at(d + 3) - at(d));
     const bend = Math.max(
       ...[0, 2, 4, 6, 8, 10, 12].map((d) => Math.abs(curve(d))),
     );
+    const grade = ((points[(i + 10) % n].y ?? 0) - (p.y ?? 0)) / (10 * spacing);
     const clear = bend < 0.04 && Math.abs(wrap(at(22) - at(6))) < 0.14;
-    return { ...p, yaw: at(0), bend, clear, turn: curve(4) };
+    return { ...p, yaw: at(0), bend, clear, turn: curve(4), spacing, grade };
   });
 }
 type Path = ReturnType<typeof navigation>;
@@ -97,6 +99,7 @@ export class Driver {
         tune.corner *
           (bend > 0.24 ? 21 : bend > 0.12 ? 30 : bend > 0.055 ? 39 : 55),
       );
+    if (here.grade < -0.035 && bend > 0.055) target *= 0.95;
     const line = (this.id % 2 ? 1 : -1) * (1.5 + (this.id % 4) * 0.76);
     let wanted = line + clamp(here.turn * 11, -1.6, 1.6) * tune.corner;
     let gap = Infinity,
@@ -122,7 +125,12 @@ export class Driver {
       }
     }
     this.passFor -= dt;
-    if (gap < tune.pass && this.passFor <= 0 && leaderSpeed < target + 1) {
+    if (
+      bend < 0.2 &&
+      gap < tune.pass &&
+      this.passFor <= 0 &&
+      leaderSpeed < target + 1
+    ) {
       if ((right && offset < 1.7) || (left && offset > -1.7)) {
         this.passing = offset + (right && offset < 1.7 ? 4 : -4);
         this.passFor = 2.4;
@@ -140,7 +148,12 @@ export class Driver {
     if (!left) wanted = Math.max(wanted, offset);
     if (!right) wanted = Math.min(wanted, offset);
     this.lane = approach(this.lane, clamp(wanted, -5.5, 5.5), dt * 5);
-    const goal = road[(index + (k.speed > 34 ? 6 : 4)) % road.length];
+    const goal =
+      road[
+        (index +
+          Math.max(1, Math.round((k.speed > 34 ? 24 : 16) / here.spacing))) %
+          road.length
+      ];
     const aim = Math.atan2(
       goal.x + this.lane * Math.cos(goal.yaw) - k.x,
       goal.z - this.lane * Math.sin(goal.yaw) - k.z,

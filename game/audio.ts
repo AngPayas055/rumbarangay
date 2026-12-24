@@ -257,6 +257,7 @@ export class GameAudio {
     );
   }
   private reset(fresh = true) {
+    this.nearby.length = 0;
     for (const v of this.loops.values()) this.stop(v);
     this.loops.clear();
     for (const v of this.shots) this.stop(v);

@@ -9,7 +9,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Part } from "./art";
 
-import geo from "../public/geo/juanico.json";
+import type { StraitData } from "./registry";
 
 type Point = { x: number; z: number };
 type XYZ = Point & { y: number };
@@ -21,7 +21,7 @@ function side(p: Frame, r: number, h = 0, along = 0) {
     p.z - r * Math.sin(p.yaw) + along * Math.cos(p.yaw),
   );
 }
-export function strait(scene: Scene, make: Part) {
+export function strait(scene: Scene, make: Part, geo: StraitData) {
   const {
     points,
     spine,
@@ -304,8 +304,8 @@ export function strait(scene: Scene, make: Part) {
     box(i % 2 ? gold : "ff6a31", 0.66, 1, 1.1, side(f, i, 8), f.yaw);
   for (const list of parts.values())
     Mesh.MergeMeshes(list, true, true)?.freezeWorldMatrix();
-  hospital(scene);
-  districts(scene, route);
+  hospital(scene, geo.hospital);
+  districts(scene, route, geo);
   for (const [color, g] of groups)
     surface("road", color.split(":")[0], g.positions, g.indices);
 }

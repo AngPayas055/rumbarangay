@@ -2,7 +2,7 @@ import { garage } from "./garage";
 import { preferences } from "./preferences";
 import { Field } from "./field";
 import type { Difficulty } from "./driver";
-import type { Track } from "./registry";
+import { practice, type Track } from "./registry";
 import { create } from "zustand";
 import { Race, type Mode } from "./race";
 import { readBest, saveBest, type Best } from "./records";
@@ -38,6 +38,7 @@ function snapshot(
     saved,
   };
 }
+export const circuitChoice = create(() => ({ id: practice.trackId }));
 export const useRace = create(() => snapshot(new Race(), null, true));
 let select:
   | ((mode: Mode | null, course?: Track, difficulty?: Difficulty) => void)
@@ -85,7 +86,9 @@ export function session(k: Kart) {
   }
   publish();
   select = (mode, course, difficulty) => {
-    if (course && race.phase === "selection") race.course = course;
+    if (!mode && (race.phase === "paused" || race.phase === "finished"))
+      race.course = practice;
+    else if (course && race.phase === "selection") race.course = course;
     if (!race.select(mode, k, performance.now())) return;
     k.model = garage.getState().selected;
     finalized = false;
@@ -97,7 +100,11 @@ export function session(k: Kart) {
         ? new Field(race, k, difficulty ?? preferences.getState().difficulty)
         : undefined;
     clearInput();
-    previous = readBest(race.course, mode === "quick" ? "quick" : "trial");
+    previous = readBest(
+      race.course,
+      mode === "quick" ? "quick" : "trial",
+      field?.difficulty,
+    );
     saved = true;
     useHud.setState({
       playing: !!mode,
@@ -127,15 +134,18 @@ export function session(k: Kart) {
       finalized = true;
       clearInput();
       useHud.setState({ playing: false });
-      previous = readBest(race.course, field ? "quick" : "trial") ?? previous;
+      previous =
+        readBest(race.course, field ? "quick" : "trial", field?.difficulty) ??
+        previous;
       const position = field
         ? field.standings().findIndex((p) => p.id === "player") + 1
         : undefined;
-      saved = saveBest(race, previous, position, k.model);
+      saved = saveBest(race, previous, position, k.model, field?.difficulty);
       publish();
     },
     dispose() {
       select = undefined;
+      useRace.setState(useRace.getInitialState(), true);
       unsub();
       useHud.setState({ playing: false });
     },

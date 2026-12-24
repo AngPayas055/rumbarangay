@@ -1,3 +1,4 @@
+import "./mountain-test";
 import "./field-test";
 import "./rush-track-test";
 import "./race-test";

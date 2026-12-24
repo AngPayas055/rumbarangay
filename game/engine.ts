@@ -1,9 +1,10 @@
+import { ground } from "./surface";
 import { garage, restoreGarage } from "./garage";
 import { workshop } from "./workshop";
-import geo from "../public/geo/juanico.json";
+import { Color4 } from "@babylonjs/core/Maths/math.color";
 import { GameAudio } from "./audio";
-import { nearest } from "./track";
-import { practice } from "./registry";
+
+import type { Track } from "./registry";
 import { session } from "./session";
 import { preferences, loadSettings } from "./preferences";
 import { clearInput } from "./input";
@@ -79,8 +80,9 @@ export function start(
     scale();
     observer?.observe(canvas);
     window.visualViewport?.addEventListener("resize", resize);
-    let { scene, draw, camera, rivals, fx } = world(engine),
-      current = practice;
+    let active: ReturnType<typeof world> | undefined,
+      current: Track | undefined;
+    const menuColor = new Color4(0.025, 0.08, 0.17, 1);
     let resultsChanged = false;
     let switching = false;
     let switchStart = 0;
@@ -97,9 +99,29 @@ export function start(
       try {
         const s = useHud.getState();
         if (s.recovering) return;
-        if (garage.getState().open && race.phase === "selection") {
-          bay ??= workshop(engine);
-          bay.frame(Math.min(0.1, engine.getDeltaTime() / 1000));
+        if (!race.mode) {
+          if (active) {
+            active.scene.dispose();
+            active = undefined;
+            current = undefined;
+            switching = false;
+            acc = 0;
+          }
+          if (race.phase === "loading") {
+            race.loaded();
+            game.publish();
+            useHud.setState({ ready: true });
+          }
+          if (garage.getState().open) {
+            bay ??= workshop(engine);
+            bay.frame(Math.min(0.1, engine.getDeltaTime() / 1000));
+          } else {
+            if (bay) {
+              bay.dispose();
+              bay = undefined;
+            }
+            engine.clear(menuColor, true, true, true);
+          }
           audio.update(race, k, input(), undefined, 0, false, false);
           return;
         }
@@ -108,18 +130,20 @@ export function start(
           bay = undefined;
           k.model = garage.getState().selected;
         }
-        if (current !== race.course) {
-          scene.dispose();
+        if (!active || current !== race.course) {
+          active?.scene.dispose();
           current = race.course;
-          ({ scene, draw, camera, rivals, fx } = world(engine, current));
+          active = world(engine, current);
           switching = true;
           switchStart = performance.now();
           acc = 0;
         }
+        const { scene, draw, camera, rivals, fx } = active;
         if (switching) {
           rivals(game.field, k);
-          draw(k, 0);
-          camera(k, !!s.far, 1);
+          const start = ground(k, current);
+          draw(k, 0, start.y, Math.atan(start.slope));
+          camera(k, !!s.far, 1, start.y, start.slope);
           scene.render();
           if (!scene.isReady()) {
             if (performance.now() - switchStart > 30000)
@@ -191,33 +215,17 @@ export function start(
         }
         rivals(field, k);
         onPose(k);
-        const surface =
-          current.environment === "strait"
-            ? nearest(k.x, k.z, current.points)
-            : null;
-        const tangent = surface ? current.points[surface.index] : null;
-        const next = surface
-          ? current.points[(surface.index + 1) % current.points.length]
-          : null;
-        const yaw =
-          tangent && next
-            ? Math.atan2(next.x - tangent.x, next.z - tangent.z)
-            : 0;
-        const gradient = surface?.slope ?? 0;
+        const road = ground(k, current),
+          { yaw, slope: gradient } = road;
         draw(
           k,
           paused ? 0 : dt,
-          surface?.y,
+          road.y,
           Math.atan(gradient * Math.cos(k.yaw - yaw)),
         );
         const impact = paused ? 0 : k.impact;
         k.impact = 0;
-        const road = surface ?? nearest(k.x, k.z, current.points);
-        const spineIndex =
-          road.index < geo.mid
-            ? road.index
-            : geo.mid + geo.spine.length - 1 - road.index;
-        const span = surface ? geo.spine[spineIndex] : undefined;
+
         audio.update(
           race,
           k,
@@ -225,7 +233,7 @@ export function start(
           field,
           impact,
           road.distance >= current.road,
-          !!span && span.d >= geo.begin - 45 && span.d <= geo.end + 45,
+          current.coastal?.(road.index) ?? false,
         );
         fx(
           race,
@@ -235,24 +243,11 @@ export function start(
           gradient * Math.cos(k.yaw - yaw),
           impact,
         );
-        camera(
-          k,
-          far,
-          dt,
-          surface?.y,
-          gradient * Math.cos(k.path - yaw),
-          impact,
-        );
+        camera(k, far, dt, road.y, gradient * Math.cos(k.path - yaw), impact);
         scene.render();
         if (performance.now() - last > 65) {
           last = performance.now();
-          if (race.phase === "loading" && scene.isReady()) {
-            race.loaded();
-            game.publish();
-          } else if (
-            (race.mode !== "practice" && race.active) ||
-            resultsChanged
-          ) {
+          if ((race.mode !== "practice" && race.active) || resultsChanged) {
             game.publish();
             resultsChanged = false;
           }
@@ -261,7 +256,7 @@ export function start(
             kart: { ...k },
             nitroHeld: controls.nitro,
             fps: Math.round(engine.getFps()),
-            ready: race.phase !== "loading",
+            ready: true,
           });
         }
       } catch (error) {

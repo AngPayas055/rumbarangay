@@ -8,6 +8,8 @@
     "build": "next build",
     "lint": "eslint app game",
     "start": "next start",
+    "mountains": "node scripts/build-mountains.mjs && npm run cards",
+    "cards": "tsc scripts/circuit-cards.ts --target es2020 --module commonjs --skipLibCheck --esModuleInterop --resolveJsonModule --outDir .tests && node .tests/scripts/circuit-cards.js",
     "geo": "node scripts/build-juanico.mjs"
   },
   "keywords": [],

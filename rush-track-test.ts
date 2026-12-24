@@ -1,6 +1,7 @@
 import { models, roster, type Model } from "./game/roster";
 import assert from "node:assert/strict";
-import { practice, rush } from "./game/registry";
+import { practice, sanJuanico } from "./game/registry";
+
 import { crossing } from "./game/gates";
 import { Race } from "./game/race";
 import { spawn } from "./game/state";
@@ -9,6 +10,7 @@ import { cfg } from "./game/config";
 import { nearest } from "./game/track";
 import { readBest, saveBest } from "./game/records";
 import geo from "./public/geo/juanico.json";
+const rush = sanJuanico(geo);
 const { points, grid, gates } = rush;
 const n = geo.spine.length - 1;
 for (let i = 0; i < points.length; i++) {

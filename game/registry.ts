@@ -1,4 +1,5 @@
-import geo from "../public/geo/juanico.json";
+import { roadFrames } from "./surface";
+export type StraitData = typeof import("../public/geo/juanico.json");
 import { track, startLine, nearest } from "./track";
 import { rules, gates } from "./gates";
 import { spawn } from "./state";
@@ -17,9 +18,11 @@ type Definition = {
   gates: Pose[];
   road: number;
   wall: number;
-  environment: "circuit" | "strait";
+  environment: "circuit" | "strait" | "forest" | "highland";
+  strait?: StraitData;
+  coastal?: (index: number) => boolean;
 };
-function define(d: Definition) {
+export function define(d: Definition) {
   const offsets: number[] = [];
   const length = d.points.reduce((sum, p, i) => {
     offsets.push(sum);
@@ -59,6 +62,10 @@ function define(d: Definition) {
   const map = projectCourse({ points: d.points, closed: true });
   return {
     ...d,
+    frames:
+      d.environment === "forest" || d.environment === "highland"
+        ? roadFrames(d.points, d.wall)
+        : undefined,
     length,
     validated,
     progress,
@@ -83,19 +90,28 @@ export const practice = define({
   wall: cfg.wall,
   environment: "circuit",
 });
-export const rush = define({
-  trackId: "san-juanico-rush",
-  name: "San Juanico Rush",
-  description: "Leyte to Samar and back / 4-6 min",
-  difficulty: "Beginner / Intermediate",
-  trackVersion: 2,
-  laps: 1,
-  grid: geo.grid,
-  finish: geo.finish,
-  points: geo.points,
-  gates: geo.gates,
-  road: geo.settings.wall - 0.8,
-  wall: geo.settings.wall,
-  environment: "strait",
-});
-export const tracks = [practice, rush];
+export function sanJuanico(geo: StraitData) {
+  return define({
+    strait: geo,
+    coastal(index) {
+      const span =
+        geo.spine[
+          index < geo.mid ? index : geo.mid + geo.spine.length - 1 - index
+        ];
+      return !!span && span.d >= geo.begin - 45 && span.d <= geo.end + 45;
+    },
+    trackId: "san-juanico-rush",
+    name: "San Juanico Rush",
+    description: "Bridge straights and twin turnarounds",
+    difficulty: "Beginner / Intermediate",
+    trackVersion: 2,
+    laps: 1,
+    grid: geo.grid,
+    finish: geo.finish,
+    points: geo.points,
+    gates: geo.gates,
+    road: geo.settings.wall - 0.8,
+    wall: geo.settings.wall,
+    environment: "strait",
+  });
+}

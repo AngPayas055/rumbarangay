@@ -11,7 +11,7 @@ import type { Part } from "./art";
 import type { Field } from "./field";
 import type { Kart } from "./state";
 import { vehicle } from "./kart";
-import { nearest } from "./track";
+import { ground } from "./surface";
 
 export function opponents(scene: Scene, make: Part) {
   const models: ReturnType<typeof model>[] = [];
@@ -145,16 +145,9 @@ export function opponents(scene: Scene, make: Part) {
       const distance = Math.hypot(k.x - player.x, k.z - player.z);
 
       tag.scaling.setAll(Math.min(1.65, 0.37 + distance * 0.022));
-      const road = field.race.course.points;
-      const { index, y, slope } = nearest(k.x, k.z, road);
-      const a = road[index],
-        b = road[(index + 1) % road.length];
+      const { y, slope, yaw } = ground(k, field.race.course);
       root.position.set(k.x, y, k.z);
-      root.rotation.set(
-        -Math.atan(slope * Math.cos(k.yaw - Math.atan2(b.x - a.x, b.z - a.z))),
-        k.yaw,
-        0,
-      );
+      root.rotation.set(-Math.atan(slope * Math.cos(k.yaw - yaw)), k.yaw, 0);
       for (const jet of jets) {
         jet.scaling.set(0.22, k.boost ? 1.9 : 0.16, 0.22);
         jet.position.z = -1.65 - jet.scaling.y / 2;

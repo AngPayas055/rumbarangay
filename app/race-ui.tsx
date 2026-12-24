@@ -2,68 +2,177 @@ import { Garage } from "./garage";
 import { garage } from "../game/garage";
 import { levelsAI } from "../game/driver";
 import { aiConfig } from "../game/field";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { preferences, update } from "../game/preferences";
-import { tracks } from "../game/registry";
+import { circuits, training, loadTrack } from "../game/catalog";
+import type { Mode } from "../game/race";
 import { readBest } from "../game/records";
-import { choose, useRace } from "../game/session";
+import { choose, useRace, circuitChoice } from "../game/session";
 import { time } from "../game/race";
 import { rules as defaults } from "../game/gates";
 import "./race.css";
+import "./circuits.css";
 
+function Backdrop({ file }: { file: string }) {
+  const water = file === "juanico",
+    farm = file === "highland";
+  return (
+    <g className="horizon">
+      <circle cx="252" cy="65" r="36" fill={farm ? "#ffc85a" : "#ffdf91"} />
+      <path
+        fill={water ? "#2c8695" : farm ? "#a4655e" : "#307f76"}
+        d="M-430 135L-300 35 -176 89 -118 31 41 135 130 90 198 135 330 60 630 110V200H-430Z"
+      />
+      <path
+        fill={farm ? "#663960" : "#144055"}
+        d="M-430 153L-223 76 -114 125 -41 104 92 158 167 123 244 153 384 83 588 139V200H-430Z"
+      />
+      {water ? (
+        <>
+          <path fill="#0e607a" d="M-410 157H600V200H-410Z" />
+          <path
+            fill="none"
+            stroke="#30c6af"
+            strokeWidth="6"
+            d="M-420 145H590M-178 180V145L-136 96 -96 145 -56 96 -16 145V180M-96 180V145M245 180V145L285 96 325 145 365 96 405 145V180M325 180V145"
+          />
+        </>
+      ) : farm ? (
+        <path
+          fill="#bf9153"
+          d="M-370 166L-65 130 108 190 390 133 600 200H-370Z"
+        />
+      ) : (
+        <path
+          fill="#135244"
+          d="M-370 200L-196 127 -128 153 -93 121 25 190 150 176 298 123 360 158 480 118V200Z"
+        />
+      )}
+      <path
+        fill="#061931"
+        opacity=".72"
+        d="M-510 136L-180 161 40 208 323 149 610 179V215H-510Z"
+      />
+    </g>
+  );
+}
 export function ModeSelection() {
-  const initial = useRace((s) => s.course);
-  const [rules, pick] = useState(initial);
+  const id = circuitChoice((s) => s.id),
+    rules = circuits.find((c) => c.trackId === id) ?? training;
   const difficulty = preferences((s) => s.difficulty);
-  const quick =
-    rules.environment === "strait" ? readBest(rules, "quick") : null;
+  const quick = rules.file ? readBest(rules, "quick", difficulty) : null;
   const best = readBest(rules);
+  const request = useRef<AbortController | null>(null);
+  const [busy, loading] = useState(false),
+    [error, failed] = useState(false);
+  useEffect(() => () => request.current?.abort(), []);
+  async function begin(mode: Mode) {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    loading(true);
+    failed(false);
+    try {
+      const track = await loadTrack(rules, controller.signal);
+      if (!controller.signal.aborted) choose(mode, track, difficulty);
+    } catch {
+      if (!controller.signal.aborted) failed(true);
+    } finally {
+      request.current = null;
+      if (!controller.signal.aborted) loading(false);
+    }
+  }
   const open = garage((s) => s.open),
     selected = garage((s) => s.selected);
   if (open) return <Garage />;
   return (
-    <div className="race-panel">
-      <div className="picker">
-        <h1>
-          RUMBA<span>RANGAY</span>
-        </h1>
-        <button
-          className="openGarage"
-          aria-label="Garage"
-          onClick={() =>
-            garage.setState({ open: true, preview: selected, angle: 2.08 })
-          }
-        >
-          &#9648;&#9648;&#9648; Garage <span>{selected} &#8599;</span>
-        </button>
+    <div className="race-panel circuitScreen">
+      <div className="picker" inert={busy}>
+        <div className="circuitTop">
+          <h1>
+            RUMBA<span>RANGAY</span>
+          </h1>
+          <button
+            className="openGarage"
+            aria-label="Garage"
+            onClick={() =>
+              garage.setState({ open: true, preview: selected, angle: 2.08 })
+            }
+          >
+            &#9648;&#9648;&#9648; Garage <span>{selected} &#8599;</span>
+          </button>
+        </div>
+        <div className="circuitTitle">
+          <small>CHOOSE CIRCUIT</small>
+          <button
+            aria-pressed={rules === training}
+            onClick={() => circuitChoice.setState({ id: training.trackId })}
+          >
+            Practice Circuit
+          </button>
+        </div>
         <div className="courses">
-          {tracks.map((t, i) => (
+          {circuits.map((t, i) => (
             <button
               key={t.trackId}
               aria-pressed={rules === t}
               aria-label={t.name}
-              onClick={() => pick(t)}
+              onClick={() => {
+                failed(false);
+                circuitChoice.setState({ id: t.trackId });
+              }}
             >
-              <svg viewBox="0 0 200 200">
+              <svg
+                viewBox="0 0 200 200"
+                aria-hidden="true"
+                className="routeArt"
+              >
+                <Backdrop file={t.file} />
+                <path
+                  d={t.preview}
+                  fill="none"
+                  stroke="#04152d"
+                  strokeWidth={i ? 10 : 8}
+                  strokeLinejoin="round"
+                />
                 <path
                   d={t.preview}
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth={i ? 3 : 7}
+                  strokeWidth={i ? 5 : 3}
+                  strokeLinejoin="round"
                 />
               </svg>
               <div>
                 <small>
-                  0{i + 1} / {(t.length / 1000).toFixed(2)} KM / {t.laps} LAP
-                  {t.laps === 1 ? "" : "S"}
+                  0{i + 1} / {(t.length / 1000).toFixed(1)} KM
                 </small>
-                {t.name}
-                <p>{t.difficulty}</p>
+                {t.file === "juanico" ? "San Juanico Circuit" : t.name}
+                <p>{t.region}</p>
               </div>
             </button>
           ))}
         </div>
-        {rules.environment === "strait" && (
+        <div className="circuitInfo">
+          <div>
+            <strong>{rules.name}</strong> &middot; {rules.description}
+            <p>
+              {rules.difficulty} &middot; {(rules.length / 1000).toFixed(2)} km
+              &middot; {rules.laps} {rules.laps === 1 ? "lap" : "laps"} &middot;{" "}
+              {rules.duration}
+            </p>
+          </div>
+          <div>
+            <small>TRIAL BEST</small>
+            {best ? time(best.total) + " / " + best.kart : "No time yet"}
+            {best && rules.laps > 1 && (
+              <p>
+                Lap {time(best.lap)} / {best.lapKart}
+              </p>
+            )}
+          </div>
+        </div>
+        {rules.file && (
           <div
             className="ai-options"
             role="group"
@@ -82,28 +191,19 @@ export function ModeSelection() {
           </div>
         )}
         <div className="choices">
-          <button
-            aria-label="Practice"
-            onClick={() => choose("practice", rules)}
-          >
+          <button aria-label="Practice" onClick={() => begin("practice")}>
             <small>01 / FREE DRIVE</small>Practice <span>&#8599;</span>
             <p>Unlimited track time</p>
           </button>
-          <button
-            aria-label="Time Trial"
-            onClick={() => choose("trial", rules)}
-          >
+          <button aria-label="Time Trial" onClick={() => begin("trial")}>
             <small>02 / SOLO</small>Time Trial <span>&#8599;</span>
             <p>
               {rules.laps} lap{rules.laps === 1 ? "" : "s"} &nbsp; / &nbsp; Beat
               your best
             </p>
           </button>
-          {rules.environment === "strait" && (
-            <button
-              aria-label="Quick Race"
-              onClick={() => choose("quick", rules, difficulty)}
-            >
+          {rules.file && (
+            <button aria-label="Quick Race" onClick={() => begin("quick")}>
               <small>03 / {aiConfig.count} RIVALS</small>Quick Race
               <p>
                 {difficulty} /{" "}
@@ -113,21 +213,19 @@ export function ModeSelection() {
           )}
         </div>
         <div className="credit">
-          {rules.description} &nbsp;{" "}
-          {rules.environment === "strait" && <Attribution />}
+          <Attribution />
+          {error && (
+            <div role="alert">
+              Circuit unavailable. Check your connection and try again.
+            </div>
+          )}
         </div>
-        {best && (
-          <p>
-            TRIAL BEST &nbsp; {time(best.total)} &middot; {best.kart}
-            {rules.laps > 1 && (
-              <>
-                {" "}
-                &nbsp; / &nbsp; LAP {time(best.lap)} &middot; {best.lapKart}
-              </>
-            )}
-          </p>
-        )}
       </div>
+      {busy && (
+        <div className="routeLoad" role="status">
+          Loading {rules.name}...
+        </div>
+      )}
     </div>
   );
 }

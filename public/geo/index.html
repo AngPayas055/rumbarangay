@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   />
-  <title>San Juanico Rush | Sources and data</title>
+  <title>Rumbarangay | Sources and data</title>
   <style>
     body {
       font: 16px/1.6 system-ui;
@@ -27,7 +27,7 @@
       overflow-wrap: anywhere;
     }
   </style>
-  <h1>San Juanico Rush</h1>
+  <h1>Rumbarangay circuit data</h1>
   <p>
     Geography &copy;
     <a href="https://www.openstreetmap.org/copyright"
@@ -42,6 +42,39 @@
     >. Keep the attribution and license notices when redistributing the
     databases.
   </p>
+  <h2>Marilaque Mountain Circuit and Route 955 Highland Circuit</h2>
+  <p>
+    The fictional circuit databases below are adapted from &copy; OpenStreetMap
+    contributors and offered under ODbL 1.0. Their elevations, connections,
+    scenery and checkpoint layouts are fictional. These courses are unsuitable
+    for navigation.
+  </p>
+  <ul>
+    <li>
+      <a download href="marilaque.json">Download Marilaque Mountain Circuit</a>.
+      The outward leg generalizes part of
+      <a href="https://www.openstreetmap.org/way/28461079">way 28461079</a> in
+      Rizal. The ravine section closes the loop.
+    </li>
+    <li>
+      <a download href="highland.json">Download Route 955 Highland Circuit</a>.
+      The climb uses portions of ways
+      <a href="https://www.openstreetmap.org/way/1255471215">1255471215</a>,
+      <a href="https://www.openstreetmap.org/way/1255471216">1255471216</a>,
+      <a href="https://www.openstreetmap.org/way/1255471217">1255471217</a>,
+      <a href="https://www.openstreetmap.org/way/1341145328">1341145328</a> and
+      <a href="https://www.openstreetmap.org/way/1341145327">1341145327</a> near
+      Claveria, Misamis Oriental. The valley return is fictional.
+    </li>
+  </ul>
+  <p>
+    <a download href="mountain-sources.json"
+      >Download the selected OSM centerlines</a
+    >. We projected and edited control points, smoothed the loops with periodic
+    cubic splines and resampled them every four game metres. Rebuild using
+    <code>npm run mountains</code>.
+  </p>
+  <h2>San Juanico Rush</h2>
   <p>
     <a download href="osm.json">Download the selected OSM ways</a> &middot;
     <a download href="juanico.json">Download the generated racing database</a>

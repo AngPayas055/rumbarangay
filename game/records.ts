@@ -2,9 +2,11 @@ import { models, type Model } from "./roster";
 import { practice } from "./registry";
 import { rules } from "./gates";
 import type { Race } from "./race";
+type Identity = Pick<typeof practice, "trackId" | "trackVersion" | "laps">;
 function recordKey(
-  { trackId, trackVersion, laps } = practice,
+  { trackId, trackVersion, laps }: Identity = practice,
   mode: "quick" | "trial" = "trial",
+  difficulty?: string,
 ) {
   const identity = {
     trackId,
@@ -15,7 +17,14 @@ function recordKey(
   };
   return {
     identity,
-    key: "rumbarangay." + mode + "." + Object.values(identity).join("."),
+    key:
+      "rumbarangay." +
+      mode +
+      "." +
+      Object.values(identity).join(".") +
+      (mode === "quick" && difficulty && difficulty !== "Normal"
+        ? "." + difficulty
+        : ""),
   };
 }
 export type Best = ReturnType<typeof recordKey>["identity"] & {
@@ -41,10 +50,11 @@ function valid(times: number[], total: number, laps: number) {
   );
 }
 export function readBest(
-  course = practice,
+  course: Identity & { gates?: unknown[] } = practice,
   mode: "trial" | "quick" = "trial",
+  difficulty?: string,
 ): Best | null {
-  const { key, identity } = recordKey(course, mode);
+  const { key, identity } = recordKey(course, mode, difficulty);
   try {
     const b = JSON.parse(localStorage.getItem(key) || "null");
     if (
@@ -59,7 +69,8 @@ export function readBest(
     ) {
       if (
         !Array.isArray(b.splits) ||
-        b.splits.length !== course.gates.length * course.laps ||
+        (course.gates &&
+          b.splits.length !== course.gates.length * course.laps) ||
         !b.splits.every(
           (t: number, i: number) =>
             positive(t) && t < b.total && (!i || t > b.splits[i - 1]),
@@ -82,6 +93,7 @@ export function saveBest(
   old: Best | null,
   position?: number,
   kart: Model = "Agila",
+  difficulty?: string,
 ) {
   if (
     (r.mode !== "trial" && r.mode !== "quick") ||
@@ -89,7 +101,7 @@ export function saveBest(
     !valid(r.laps, r.elapsed, r.course.laps)
   )
     return false;
-  const { key, identity } = recordKey(r.course, r.mode);
+  const { key, identity } = recordKey(r.course, r.mode, difficulty);
   const now = new Date().toISOString(),
     fast = Math.min(...r.laps);
   const win = !old || r.elapsed < old.total,

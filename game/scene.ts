@@ -1,3 +1,4 @@
+import { mountains } from "./mountains";
 import type { Kart } from "./state";
 import { paintFor } from "./garage";
 import { effects } from "./effects";
@@ -25,13 +26,14 @@ export function world(engine: Engine, course = practice) {
   new DirectionalLight("sun", new Vector3(-0.6, -1, 0.4), scene).intensity =
     0.77;
   const make = art(scene);
-  if (course.environment === "strait") {
+  const camera = chase();
+  if (course.strait) {
     scene.fogStart = 115;
     scene.fogEnd = 500;
-    strait(scene, make);
-  } else scenery(make);
-  const camera = chase(),
-    render = display(scene, make);
+    strait(scene, make, course.strait);
+  } else if (course.environment === "circuit") scenery(make);
+  else mountains(scene, course);
+  const render = display(scene, make);
   if (course.environment === "strait" && scene.activeCamera)
     scene.activeCamera.maxZ = 550;
   return {

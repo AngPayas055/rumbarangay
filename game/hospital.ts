@@ -6,16 +6,17 @@ import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { hospital as anchor } from "../public/geo/juanico.json";
+type Anchor = { x: number; z: number };
+function location(anchor: Anchor) {
+  return { x: anchor.x + 16, z: anchor.z - 16 };
+}
 
 // Set the forecourt back from the curved Leyte approach. Keep the original
 // roadside wayfinding sign between the two approaches.
-const site = { x: anchor.x + 16, z: anchor.z - 16 };
-const boardX = anchor.x - 7 - site.x;
-const boardZ = anchor.z + 99 - site.z;
 
 // Keep vegetation out of the forecourt and leave a sightline from the turn.
-export function nearCampus(x: number, z: number, hill = false) {
+export function nearCampus(anchor: Anchor, x: number, z: number, hill = false) {
+  const site = location(anchor);
   const pad = hill ? 70 : 0;
   return (
     Math.abs(x - site.x + 4) < 64 + pad &&
@@ -24,7 +25,10 @@ export function nearCampus(x: number, z: number, hill = false) {
   );
 }
 
-export function hospital(scene: Scene) {
+export function hospital(scene: Scene, anchor: Anchor) {
+  const site = location(anchor),
+    boardX = anchor.x - 7 - site.x,
+    boardZ = anchor.z + 99 - site.z;
   const white = "fff8e4",
     glass = "17546e",
     teal = "008685",

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { Field, contact } from "./game/field";
 import { Race } from "./game/race";
-import { rush } from "./game/registry";
+import { sanJuanico } from "./game/registry";
+import juanico from "./public/geo/juanico.json";
+const rush = sanJuanico(juanico);
 import { cfg } from "./game/config";
 import { spawn } from "./game/state";
 import { levelsAI, Driver, navigation } from "./game/driver";
