@@ -693,3 +693,39 @@
     transition: none;
   }
 }
+
+.podium-sparks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+}
+.podium-sparks i {
+  position: absolute;
+  top: -16px;
+  width: 7px;
+  height: 13px;
+  background: #ffdc36;
+  animation: confetti ease-in both;
+}
+.podium-sparks i:nth-child(3n) {
+  background: #34ffdf;
+}
+.podium-sparks i:nth-child(3n + 1) {
+  background: #ff7046;
+}
+@keyframes confetti {
+  from {
+    transform: translate(-4vw, 0) rotate(0);
+  }
+  to {
+    transform: translate(6vw, 105vh) rotate(610deg) rotateX(420deg);
+    opacity: 0.1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .podium-sparks {
+    display: none;
+  }
+}

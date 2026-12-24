@@ -71,6 +71,8 @@ export function contact(a: Kart, b: Kart) {
         db = bx * x + bz * z;
       const impact = Math.max(0, da * a.speed - db * b.speed);
       if (impact > 0) {
+        a.impact = Math.max(a.impact, impact);
+        b.impact = Math.max(b.impact, impact);
         const loss = Math.min(3, impact * 0.28);
         if (da * a.speed > 0)
           a.speed *= 1 - (loss * Math.abs(da)) / Math.max(3, Math.abs(a.speed));

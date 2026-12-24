@@ -65,6 +65,7 @@ export default function Game() {
       .catch((e) => fail("The game could not start.", e));
     return cleanup;
   }, []);
+  const lines = preferences((s) => s.lines);
   const showFPS = preferences((s) => s.showFPS);
   const {
     nitroHeld,
@@ -135,7 +136,16 @@ export default function Game() {
         <div className={trial ? "hud trial" : "hud"}>
           {trial && <RaceHUD />}
           {showMap && ready && <Minimap ref={marker} />}
-          {(k.boost || k.speed > 40) && <div className="rush" />}
+          {lines && (
+            <div
+              className={k.boost || k.speed > 32 ? "rush" : "rush still"}
+              style={{
+                opacity: k.boost
+                  ? 0.96
+                  : Math.min(0.7, Math.max(0, (k.speed - 32) / 30)),
+              }}
+            />
+          )}
           {!trial && (
             <header>
               <strong>▰▰▰</strong> RUMBARANGAY{" "}

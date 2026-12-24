@@ -1,3 +1,4 @@
+import { effects } from "./effects";
 import { opponents } from "./opponents";
 import { strait } from "./strait";
 import { practice } from "./registry";
@@ -30,5 +31,11 @@ export function world(engine: Engine, course = practice) {
   const camera = chase();
   if (course.environment === "strait" && scene.activeCamera)
     scene.activeCamera.maxZ = 550;
-  return { scene, draw: vehicle(make), rivals: opponents(scene, make), camera };
+  return {
+    fx: effects(scene),
+    scene,
+    draw: vehicle(make),
+    rivals: opponents(scene, make),
+    camera,
+  };
 }

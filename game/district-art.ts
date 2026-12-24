@@ -195,6 +195,7 @@ export function sea(scene: Scene) {
   water.material = mat;
   water.freezeWorldMatrix();
   scene.onBeforeRenderObservable.add(() => {
+    if (!preferences.getState().environment) return;
     t.uOffset = (t.uOffset + scene.getEngine().getDeltaTime() * 0.000009) % 1;
   });
 }

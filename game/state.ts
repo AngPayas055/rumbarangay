@@ -16,6 +16,7 @@ export const spawn = () => ({
   boost: false,
   stuck: 0,
   entry: 0,
+  impact: 0,
 });
 export type Kart = ReturnType<typeof spawn>;
 export type Input = {

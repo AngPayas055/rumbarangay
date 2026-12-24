@@ -1,3 +1,5 @@
+import geo from "../public/geo/juanico.json";
+import { GameAudio } from "./audio";
 import { nearest } from "./track";
 import { practice } from "./registry";
 import { session } from "./session";
@@ -17,6 +19,7 @@ export function start(
 ) {
   loadSettings();
   const engine = new Engine(canvas, true);
+  const audio = new GameAudio();
   let recovery: number | undefined;
   engine.onContextLostObservable.add(() => {
     clearInput();
@@ -57,6 +60,7 @@ export function start(
   let stop: (() => void) | undefined;
   const resize = () => engine.resize();
   function dispose() {
+    audio.dispose();
     window.clearTimeout(recovery);
     observer?.disconnect();
     unsubscribe();
@@ -72,7 +76,7 @@ export function start(
     scale();
     observer?.observe(canvas);
     window.visualViewport?.addEventListener("resize", resize);
-    let { scene, draw, camera, rivals } = world(engine),
+    let { scene, draw, camera, rivals, fx } = world(engine),
       current = practice;
     let resultsChanged = false;
     let switching = false;
@@ -92,7 +96,7 @@ export function start(
         if (current !== race.course) {
           scene.dispose();
           current = race.course;
-          ({ scene, draw, camera, rivals } = world(engine, current));
+          ({ scene, draw, camera, rivals, fx } = world(engine, current));
           switching = true;
           switchStart = performance.now();
           acc = 0;
@@ -191,7 +195,39 @@ export function start(
           surface?.y,
           Math.atan(gradient * Math.cos(k.yaw - yaw)),
         );
-        camera(k, far, dt, surface?.y, gradient * Math.cos(k.path - yaw));
+        const impact = paused ? 0 : k.impact;
+        k.impact = 0;
+        const road = surface ?? nearest(k.x, k.z, current.points);
+        const spineIndex =
+          road.index < geo.mid
+            ? road.index
+            : geo.mid + geo.spine.length - 1 - road.index;
+        const span = surface ? geo.spine[spineIndex] : undefined;
+        audio.update(
+          race,
+          k,
+          controls,
+          field,
+          impact,
+          road.distance >= current.road,
+          !!span && span.d >= geo.begin - 45 && span.d <= geo.end + 45,
+        );
+        fx(
+          race,
+          k,
+          paused ? 0 : dt,
+          road.y,
+          gradient * Math.cos(k.yaw - yaw),
+          impact,
+        );
+        camera(
+          k,
+          far,
+          dt,
+          surface?.y,
+          gradient * Math.cos(k.path - yaw),
+          impact,
+        );
         scene.render();
         if (performance.now() - last > 65) {
           last = performance.now();

@@ -23,7 +23,7 @@ export function opponents(scene: Scene, make: Part) {
     const groups = new Map<string, Mesh[]>();
     for (const mesh of template.getChildMeshes()) {
       const color = mesh.material!.name;
-      if (color === "49faff") continue;
+      if (color === "49faff" || color === "exhaust") continue;
       const list = groups.get(color) ?? [];
       list.push(mesh as Mesh);
       groups.set(color, list);

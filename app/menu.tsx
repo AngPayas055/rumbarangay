@@ -223,6 +223,10 @@ export function Menu() {
             onChange={(e) => update({ showMap: e.target.checked })}
           />
         </label>
+        <details className="mixer">
+          <summary>Audio &amp; effects</summary>
+          <EffectsSettings />
+        </details>
         {bridge && (
           <p className="credit">
             <Attribution />
@@ -241,5 +245,61 @@ export function Menu() {
         </details>
       </div>
     </article>
+  );
+}
+
+function EffectsSettings() {
+  const settings = preferences();
+  return (
+    <>
+      <label>
+        Mute audio
+        <input
+          type="checkbox"
+          checked={settings.muted}
+          onChange={(e) => update({ muted: e.target.checked })}
+        />
+      </label>
+      {(
+        [
+          ["master", "Master"],
+          ["music", "Music"],
+          ["effects", "Sound effects"],
+          ["engine", "Engine"],
+          ["ambience", "Ambience"],
+        ] as const
+      ).map(([key, title]) => (
+        <label key={key}>
+          {title}
+          <input
+            type="range"
+            min={0}
+            max={100}
+            aria-label={title}
+            value={settings[key]}
+            onChange={(e) => update({ [key]: e.target.valueAsNumber })}
+          />
+          <span>{settings[key]}%</span>
+        </label>
+      ))}
+      {(
+        [
+          ["particles", "Particle effects"],
+          ["shake", "Camera shake"],
+          ["lines", "Speed lines"],
+          ["fov", "Dynamic field of view"],
+          ["environment", "Environmental effects"],
+        ] as const
+      ).map(([key, title]) => (
+        <label key={key}>
+          {title}
+          <input
+            type="checkbox"
+            checked={settings[key]}
+            onChange={(e) => update({ [key]: e.target.checked })}
+          />
+        </label>
+      ))}
+    </>
   );
 }

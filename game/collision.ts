@@ -33,6 +33,7 @@ export function collide(k: Kart, course = practice, autoReset = true) {
       k.x -= depth * n.x;
       k.z -= depth * n.z;
       const dot = Math.sin(k.path) * n.x + Math.cos(k.path) * n.z;
+      k.impact = Math.max(k.impact, dot * k.speed);
       if (dot * k.speed > 0) k.speed *= 1 - c.bounce * Math.abs(dot);
     }
     if (autoReset && k.stuck > c.recovery) {

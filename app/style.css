@@ -110,10 +110,45 @@ aside button {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: repeating-conic-gradient(#8fffff77 0deg, transparent 0.7deg 6deg);
+  overflow: hidden;
+  transition: opacity 0.22s linear;
+}
+.rush.still:after {
+  animation-play-state: paused;
+}
+.rush:after {
+  content: "";
+  position: absolute;
+  inset: -6%;
+  background: repeating-conic-gradient(
+    #8fffff99 0deg,
+    transparent 0.55deg 5deg,
+    transparent 8deg,
+    #efffff66 8.1deg,
+    transparent 8.5deg 18deg
+  );
+  animation: speed-streaks 0.44s ease-out infinite;
   mask-image: radial-gradient(transparent 52%, black);
 }
 
+@keyframes speed-streaks {
+  0% {
+    opacity: 0.18;
+    transform: scale(0.87);
+  }
+  45% {
+    opacity: 0.86;
+  }
+  100% {
+    transform: scale(1.18);
+    opacity: 0.09;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rush:after {
+    animation: none;
+  }
+}
 .game {
   height: 100vh;
   height: 100dvh;
@@ -505,4 +540,20 @@ nav .fs-highlight {
   width: clamp(90px, 28dvh, 130px);
   max-width: none;
   max-height: calc(94% - 72px - 2 * var(--size));
+}
+
+.mixer summary {
+  color: #34ffdf;
+  font-weight: bold;
+  padding-block: 9px;
+}
+article .mixer input[type="range"] {
+  width: 43%;
+  margin-left: auto;
+  touch-action: pan-y;
+}
+.mixer label span {
+  width: 44px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }

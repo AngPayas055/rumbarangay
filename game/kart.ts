@@ -1,3 +1,7 @@
+import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { preferences } from "./preferences";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import type { Part } from "./art";
@@ -5,11 +9,16 @@ import type { Kart } from "./state";
 export function vehicle(p: Part, root = new TransformNode("kart")) {
   const body = new TransformNode("shell");
   body.parent = root;
+  const halo = new StandardMaterial("exhaust");
+  halo.disableLighting = true;
+  halo.emissiveColor = new Color3(0.06, 0.91, 1);
+  halo.alpha = 0.28;
   const black = "171931",
     gold = "ffb914",
     red = "fa3626";
   const wheels: TransformNode[] = [],
-    jets: TransformNode[] = [];
+    jets: { flame: TransformNode; glow: ReturnType<typeof CreateCylinder> }[] =
+      [];
   p("344055", 2.3, 0.02, 3.2, 0, 0.115, 0, root, 16).material!.alpha = 0.32;
   p(black, 1.62, 0.35, 2.75, 0, 0.45, 0, body);
   p(red, 1.53, 0.45, 2.62, 0, 0.68, 0, body);
@@ -28,7 +37,23 @@ export function vehicle(p: Part, root = new TransformNode("kart")) {
     p("ff9372", 0.43, 0.13, 0.08, s * 0.54, 0.74, -1.34, body);
     p(black, 0.32, 0.42, 0.32, s * 0.34, 0.45, -1.48, body, 12).rotation.x =
       Math.PI / 2;
-    jets.push(p("49faff", 0.23, 1, 0.23, s * 0.34, 0.45, -1.68, body, 8));
+    const flame = CreateCylinder("jet", {
+      diameterTop: 1,
+      diameterBottom: 0.06,
+      height: 1,
+      tessellation: 8,
+    });
+    const sample = p("49faff", 1, 1, 1, 0, 0, 0, body);
+    flame.material = sample.material;
+    sample.dispose();
+    flame.parent = body;
+    flame.position.set(s * 0.34, 0.45, -1.68);
+    flame.scaling.set(0.3, 1, 0.3);
+    const glow = flame.clone("glow", flame, true);
+    glow.material = halo;
+    glow.position.setAll(0);
+    glow.scaling.set(1.8, 1.06, 1.8);
+    jets.push({ flame, glow });
     for (const z of [-1, 1]) {
       const axle = new TransformNode("axle");
       axle.parent = root;
@@ -49,7 +74,8 @@ export function vehicle(p: Part, root = new TransformNode("kart")) {
       w.rotation.x += (k.speed * dt) / 0.41;
       w.rotation.y = w.position.z > 0 ? k.steer * 0.5 : 0;
     }
-    for (const j of jets) {
+    for (const { flame: j, glow } of jets) {
+      glow.isVisible = k.boost && preferences.getState().particles;
       j.rotation.x = Math.PI / 2;
       j.scaling.y =
         (k.boost ? 2 : 0.16) * (0.8 + 0.2 * Math.sin(performance.now() * 0.05));

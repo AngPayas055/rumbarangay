@@ -205,6 +205,8 @@ export function Results() {
     difficulty,
     stats,
   } = useRace();
+  const particles = preferences((s) => s.particles);
+  const quality = preferences((s) => s.quality);
   const [changing, setChanging] = useState(false);
   const quick = mode === "quick";
   const rank = standings.findIndex((p) => p.id === "player") + 1;
@@ -223,6 +225,23 @@ export function Results() {
   ];
   return (
     <>
+      {quick && rank > 0 && rank <= 3 && particles && (
+        <div className="podium-sparks" aria-hidden="true">
+          {Array.from(
+            { length: quality === "High" ? 38 : quality === "Low" ? 12 : 22 },
+            (_, i) => (
+              <i
+                key={i}
+                style={{
+                  left: ((i * 37) % 100) + "%",
+                  animationDelay: (i % 7) * 0.06 + "s",
+                  animationDuration: 1.05 + (i % 4) * 0.2 + "s",
+                }}
+              />
+            ),
+          )}
+        </div>
+      )}
       <div className="finish-banner" aria-hidden="true">
         <span>FINISH</span> {headline}
       </div>
