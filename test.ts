@@ -1,3 +1,4 @@
+import "./race-test";
 import { projectCourse } from "./game/minimap";
 import { track } from "./game/track";
 import { regenerate } from "./game/nitro";

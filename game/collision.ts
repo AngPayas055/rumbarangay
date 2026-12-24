@@ -32,6 +32,9 @@ export function collide(k: Kart) {
       const dot = Math.sin(k.path) * n.x + Math.cos(k.path) * n.z;
       if (dot * k.speed > 0) k.speed *= 1 - c.bounce * Math.abs(dot);
     }
-    if (k.stuck > c.recovery) reset(k);
+    if (k.stuck > c.recovery) {
+      reset(k);
+      return true;
+    }
   } else k.stuck = 0;
 }

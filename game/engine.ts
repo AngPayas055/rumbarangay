@@ -1,3 +1,4 @@
+import { session } from "./session";
 import { preferences, loadSettings } from "./preferences";
 import { clearInput } from "./input";
 import { Engine } from "@babylonjs/core/Engines/engine";
@@ -50,6 +51,7 @@ export function start(
       ? null
       : new ResizeObserver(() => engine.resize());
 
+  let endSession: (() => void) | undefined;
   let stop: (() => void) | undefined;
   const resize = () => engine.resize();
   function dispose() {
@@ -58,6 +60,7 @@ export function start(
     unsubscribe();
     window.visualViewport?.removeEventListener("resize", resize);
     engine.stopRenderLoop();
+    endSession?.();
     stop?.();
     window.removeEventListener("resize", resize);
     // Engine disposal also releases any partially constructed scenes.
@@ -70,6 +73,9 @@ export function start(
     const { scene, draw, camera } = world(engine);
     stop = listen();
     const k = spawn();
+    const game = session(k),
+      { race } = game;
+    endSession = game.dispose;
     window.addEventListener("resize", resize);
     let acc = 0,
       last = 0;
@@ -77,15 +83,35 @@ export function start(
       try {
         const s = useHud.getState();
         if (s.recovering) return;
-        const paused = s.paused || s.portrait || s.recommend,
-          far = s.far;
+        const far = s.far;
         const dt = Math.min(0.1, engine.getDeltaTime() / 1000);
-        if (takeReset()) reset(k);
-        if (!paused) acc += dt;
+        if (race.phase === "ready") acc = 0;
+        const priorLight = Math.ceil(race.remaining / 1000);
+        const delta = race.advance(performance.now());
+        if (priorLight !== Math.ceil(race.remaining / 1000)) last = -Infinity;
+        const paused = race.phase !== "racing";
+        if (takeReset() && !paused) {
+          if (race.mode === "trial") {
+            race.recover(k);
+            acc = 0;
+          } else reset(k);
+        }
+        if (!paused) acc += race.mode === "trial" ? Math.min(delta, 0.1) : dt;
         const controls = input();
-        while (acc >= cfg.dt) {
-          step(k, controls);
+        while (!paused && acc >= cfg.dt) {
+          const x = k.x,
+            z = k.z;
+          const recovered = step(k, controls);
           acc -= cfg.dt;
+          if (race.mode === "trial") {
+            if (recovered) race.recover(k);
+            else race.move({ x, z }, k, race.elapsed - acc * 1000);
+            if (!race.active) {
+              game.finish();
+              acc = 0;
+              break;
+            }
+          }
         }
         onPose(k);
         draw(k, paused ? 0 : dt);
@@ -93,11 +119,16 @@ export function start(
         scene.render();
         if (performance.now() - last > 65) {
           last = performance.now();
+          if (race.phase === "loading" && scene.isReady()) {
+            race.loaded();
+            game.publish();
+          } else if (race.mode === "trial" && race.active) game.publish();
+          if (s.ready && !race.active) return;
           useHud.setState({
             kart: { ...k },
             nitroHeld: controls.nitro,
             fps: Math.round(engine.getFps()),
-            ready: useHud.getState().ready || scene.isReady(),
+            ready: race.phase !== "loading",
           });
         }
       } catch (error) {

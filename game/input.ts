@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { spawn } from "./state";
 export const useHud = create(() => ({
   kart: spawn(),
+  playing: false,
   paused: false,
   recommend: false,
   portrait: false,
@@ -27,7 +28,7 @@ export function clearInput() {
 }
 export function action(code: string) {
   const s = useHud.getState();
-  if (s.recommend || s.portrait || s.recovering) return;
+  if (!s.playing || s.recommend || s.portrait || s.recovering) return;
   if (code === "Escape") {
     clearInput();
     useHud.setState({ paused: !s.paused });
@@ -77,7 +78,11 @@ export function listen() {
   window.addEventListener("orientationchange", rotate, options);
   function blur() {
     clearInput();
-    if (!useHud.getState().portrait && !useHud.getState().recommend)
+    if (
+      useHud.getState().playing &&
+      !useHud.getState().portrait &&
+      !useHud.getState().recommend
+    )
       useHud.setState({ paused: true });
   }
   document.addEventListener(
@@ -101,6 +106,7 @@ export function listen() {
         return;
       const s = useHud.getState();
       if (
+        !s.playing ||
         s.recommend ||
         s.portrait ||
         s.recovering ||

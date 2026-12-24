@@ -45,6 +45,6 @@ export function step(k: Kart, i: Input) {
     dz = Math.cos(k.path);
   k.x += dx * dt * k.speed;
   k.z += dz * dt * k.speed;
-  collide(k);
+  if (collide(k)) return true;
   regenerate(k, (k.x - x) * dx + (k.z - z) * dz);
 }

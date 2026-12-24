@@ -1,3 +1,5 @@
+import { useRace } from "../game/session";
+import { gates } from "../game/gates";
 import {
   memo,
   useImperativeHandle,
@@ -63,6 +65,38 @@ const Outline = memo(function Outline() {
     </g>
   );
 });
+function RaceGates() {
+  const trial = useRace((s) => s.mode === "trial"),
+    next = useRace((s) => s.next);
+  if (!trial) return null;
+  return (
+    <>
+      {gates.map((gate, i) => {
+        const { x, y } = map.project(gate);
+        return (
+          <circle
+            key={i}
+            cx={x}
+            cy={y}
+            r={next === i ? 6 : 3.6}
+            fill={i < next ? "#438498" : "#34ffdf"}
+            stroke={next === i ? "#fff" : "#10203b"}
+            strokeWidth={next === i ? 2.5 : 1.3}
+          />
+        );
+      })}
+      {next === gates.length && (
+        <circle
+          transform={map.transform(startLine)}
+          r="9"
+          fill="none"
+          stroke="white"
+          strokeWidth="2"
+        />
+      )}
+    </>
+  );
+}
 export const Minimap = memo(function Minimap({
   ref,
   participants,
@@ -88,6 +122,7 @@ export const Minimap = memo(function Minimap({
       aria-label="Track map and kart heading"
     >
       <Outline />
+      <RaceGates />
       {renderParticipant &&
         participants?.map((p) => (
           <g key={p.id} transform={map.transform(p)}>

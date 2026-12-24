@@ -16,6 +16,7 @@ try {
   const url = process.env.GAME_URL || "http://localhost:3043";
   await p.goto(url);
   await p.getByRole("button", { name: "Continue without fullscreen" }).click();
+  await p.getByRole("button", { name: "Practice", exact: true }).click();
   await ready();
   const c = await p.context().newCDPSession(p);
   const manifest = await c.send("Page.getAppManifest");
@@ -110,6 +111,7 @@ try {
   await button(/RESUME/).click();
   await expect(p.locator("section b")).toHaveText(/[1-9]/);
   await p.reload();
+  await p.getByRole("button", { name: "Practice", exact: true }).click();
   await ready();
   await expect(p.locator(".minimap")).toHaveCount(0);
   await expect(p.locator("em")).toContainText("FPS");
@@ -133,6 +135,7 @@ try {
     };
   });
   await p.reload();
+  await p.getByRole("button", { name: "Practice", exact: true }).click();
   await ready();
   console.log("WebGL 1 passed");
 } finally {

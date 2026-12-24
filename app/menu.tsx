@@ -1,3 +1,4 @@
+import { choose, useRace } from "../game/session";
 import { useEffect, useState } from "react";
 import { canRecommend, rememberChoice } from "../game/fullscreen";
 import { action, clearInput, useHud } from "../game/input";
@@ -152,12 +153,36 @@ export function Toolbar({ touch }: { touch: boolean }) {
   );
 }
 export function Menu() {
+  const trial = useRace((s) => s.mode === "trial");
   const { quality, auto, showFPS, showMap } = preferences();
   return (
     <article>
       <div>
         <h1>PAUSED</h1>
         <button onClick={() => action("Escape")}>&#9654; RESUME</button>
+        <div className="race-actions">
+          {trial && (
+            <button
+              onClick={() => {
+                if (window.confirm("Restart and discard this run?"))
+                  choose("trial");
+              }}
+            >
+              Restart Race
+            </button>
+          )}
+          <button
+            onClick={() => {
+              if (
+                !trial ||
+                window.confirm("Leave this race and discard your times?")
+              )
+                choose(null);
+            }}
+          >
+            Main Menu
+          </button>
+        </div>
         <h2>Settings</h2>
         <label>
           Graphics

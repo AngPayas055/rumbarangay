@@ -1,5 +1,7 @@
 ﻿"use client";
 import { useEffect, useRef, useState } from "react";
+import { useRace } from "../game/session";
+import { ModeSelection, RaceHUD, Results } from "./race-ui";
 import { cfg } from "../game/config";
 import { useHud } from "../game/input";
 import { Mobile } from "./mobile";
@@ -76,6 +78,9 @@ export default function Game() {
     fps,
     ready,
   } = useHud();
+  const phase = useRace((s) => s.phase),
+    trial = useRace((s) => s.mode === "trial");
+  const playing = useHud((s) => s.playing);
   if (error)
     return (
       <main className="startup-error">
@@ -108,7 +113,7 @@ export default function Game() {
       <canvas className="w-full h-full" ref={canvas} />
       <div
         className="hud tools"
-        hidden={portrait || (paused && !recommend) || recovering}
+        hidden={portrait || ((!playing || paused) && !recommend) || recovering}
       >
         <Toolbar touch={touch} />
       </div>
@@ -119,16 +124,23 @@ export default function Game() {
         </div>
       ) : recovering ? (
         <div className="rotate">Restoring graphics...</div>
-      ) : recommend ? null : paused ? (
+      ) : recommend ? null : phase === "selection" ? (
+        <ModeSelection />
+      ) : phase === "finished" ? (
+        <Results />
+      ) : paused ? (
         <Menu />
       ) : (
-        <div className="hud">
+        <div className={trial ? "hud trial" : "hud"}>
+          {trial && <RaceHUD />}
           {showMap && ready && <Minimap ref={marker} />}
           {(k.boost || k.speed > 40) && <div className="rush" />}
-          <header>
-            <strong>▰▰▰</strong> RUMBARANGAY{" "}
-            <small>01　/　PRACTICE CIRCUIT</small>
-          </header>
+          {!trial && (
+            <header>
+              <strong>▰▰▰</strong> RUMBARANGAY{" "}
+              <small>01　/　PRACTICE CIRCUIT</small>
+            </header>
+          )}
 
           <section>
             {showFPS && <em>{fps} FPS</em>}

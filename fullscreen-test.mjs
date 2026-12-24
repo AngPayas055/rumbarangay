@@ -43,18 +43,24 @@ try {
       await p.keyboard.up("w");
       await p.getByText("ENTER FULLSCREEN", { exact: true }).click();
       if (mode === "enter") {
+        await p.getByRole("button", { name: "Practice", exact: true }).click();
         await expect(p.getByLabel("Exit fullscreen")).toBeVisible();
         await expect(highlight).toHaveCount(0);
         await p.evaluate(() => document.exitFullscreen());
       } else {
         await expect(dialog.getByRole("status")).toBeVisible();
         await p.getByText("Continue without fullscreen").click();
+        await p.getByRole("button", { name: "Practice", exact: true }).click();
       }
       await expect(highlight).toBeVisible();
       await expect(highlight).toHaveCSS("animation-name", "none");
       await expect(p.locator("section b")).toHaveText("0");
       await p.reload();
+      await p.getByRole("button", { name: "Practice", exact: true }).click();
       await expect(highlight).toBeVisible();
+    }
+    if (mode !== "enter" && mode !== "reject") {
+      await p.getByRole("button", { name: "Practice", exact: true }).click();
     }
     await expect(p.locator("output")).toHaveText("", { timeout: 12000 });
     await expect(dialog).toBeHidden();

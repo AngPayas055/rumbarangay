@@ -30,6 +30,7 @@ try {
     await expect(p.locator("main").getByRole("alert")).toBeVisible();
     console.log(mode, await p.locator("h1").innerText());
     await p.getByRole("button", { name: "Retry" }).click();
+    await p.getByRole("button", { name: "Practice", exact: true }).click();
     await expect(p.locator("output")).toHaveText("", { timeout: 12000 });
     await p.keyboard.down("w");
     await expect(p.locator("section b")).toHaveText(/[1-9]/);
