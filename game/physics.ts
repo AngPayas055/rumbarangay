@@ -5,7 +5,7 @@ import { nearest } from "./track";
 import { collide } from "./collision";
 import { drift } from "./drift";
 import { nitro, regenerate } from "./nitro";
-export function step(k: Kart, i: Input, course = practice) {
+export function step(k: Kart, i: Input, course = practice, autoReset = true) {
   const dt = c.dt,
     road = nearest(k.x, k.z, course.points).distance < course.road;
   k.steer = approach(k.steer, i.turn, dt * c.steerRate);
@@ -46,6 +46,6 @@ export function step(k: Kart, i: Input, course = practice) {
     dz = Math.cos(k.path);
   k.x += dx * dt * k.speed;
   k.z += dz * dt * k.speed;
-  if (collide(k, course)) return true;
+  if (collide(k, course, autoReset)) return true;
   regenerate(k, (k.x - x) * dx + (k.z - z) * dz);
 }

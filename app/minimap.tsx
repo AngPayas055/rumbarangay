@@ -86,7 +86,7 @@ function RaceGates() {
     finish: startLine,
     environment,
   } = useRace((s) => s.course);
-  const trial = useRace((s) => s.mode === "trial"),
+  const trial = useRace((s) => s.mode === "trial" || s.mode === "quick"),
     next = useRace((s) => s.next);
   if (!trial) return null;
   return (
@@ -118,6 +118,25 @@ function RaceGates() {
     </>
   );
 }
+function Rivals() {
+  const racers = useRace((s) => s.standings);
+  const map = useRace((s) => s.course.map);
+  return racers
+    .filter((r) => r.id !== "player" && !r.finish)
+    .map((r) => (
+      <circle
+        key={r.id}
+        data-racer={r.id}
+        transform={map.transform(r)}
+        r={4.1}
+        stroke="#0b1e35"
+        strokeWidth={1.5}
+        fill={"#" + r.color}
+      >
+        <title>{r.name}</title>
+      </circle>
+    ));
+}
 export const Minimap = memo(function Minimap({
   ref,
   participants,
@@ -145,6 +164,7 @@ export const Minimap = memo(function Minimap({
     >
       <Outline />
       <RaceGates />
+      <Rivals />
       {renderParticipant &&
         participants?.map((p) => (
           <g key={p.id} transform={map.transform(p)}>

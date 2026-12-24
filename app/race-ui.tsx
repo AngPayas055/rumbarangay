@@ -1,3 +1,5 @@
+import { levelsAI, type Difficulty } from "../game/driver";
+import { aiConfig } from "../game/field";
 import { useState } from "react";
 import { tracks } from "../game/registry";
 import { readBest } from "../game/records";
@@ -9,6 +11,7 @@ import "./race.css";
 export function ModeSelection() {
   const initial = useRace((s) => s.course);
   const [rules, pick] = useState(initial);
+  const [difficulty, setDifficulty] = useState<Difficulty>("Normal");
   const best = readBest(rules);
   return (
     <div className="race-panel">
@@ -43,6 +46,24 @@ export function ModeSelection() {
             </button>
           ))}
         </div>
+        {rules.environment === "strait" && (
+          <div
+            className="ai-options"
+            role="group"
+            aria-label="Opponent difficulty"
+          >
+            <small>AI difficulty</small>
+            {levelsAI.map((level) => (
+              <button
+                key={level}
+                aria-pressed={difficulty === level}
+                onClick={() => setDifficulty(level)}
+              >
+                {level}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="choices">
           <button
             aria-label="Practice"
@@ -61,6 +82,15 @@ export function ModeSelection() {
               your best
             </p>
           </button>
+          {rules.environment === "strait" && (
+            <button
+              aria-label="Quick Race"
+              onClick={() => choose("quick", rules, difficulty)}
+            >
+              <small>03 / {aiConfig.count} RIVALS</small>Quick Race
+              <p>{difficulty} / 1 lap</p>
+            </button>
+          )}
         </div>
         <div className="credit">
           {rules.description} &nbsp;{" "}
@@ -93,7 +123,16 @@ export function RaceHUD() {
       <div className="timing">
         <div>
           <strong>
-            LAP {r.laps.length + 1}/{rules.laps}
+            {r.mode === "quick" ? (
+              "POS " +
+              (r.standings.findIndex((p) => p.id === "player") + 1) +
+              "/" +
+              r.standings.length
+            ) : (
+              <>
+                LAP {r.laps.length + 1}/{rules.laps}
+              </>
+            )}
           </strong>
           <span>
             {r.next === gates.length
@@ -116,14 +155,20 @@ export function RaceHUD() {
           Total <time>{time(r.elapsed)}</time>
         </div>
         <div>
-          Best{" "}
-          <time>
-            {time(
-              rules.laps === 1
-                ? (r.previous?.total ?? Infinity)
-                : Math.min(...r.laps),
-            )}
-          </time>
+          {r.mode === "quick" ? (
+            <>{r.difficulty}</>
+          ) : (
+            <>
+              Best{" "}
+              <time>
+                {time(
+                  rules.laps === 1
+                    ? (r.previous?.total ?? Infinity)
+                    : Math.min(...r.laps),
+                )}
+              </time>
+            </>
+          )}
         </div>
       </div>
       {countdown && (
@@ -137,7 +182,43 @@ export function RaceHUD() {
 }
 
 export function Results() {
-  const { course: rules, elapsed, laps, previous, saved } = useRace();
+  const {
+    course: rules,
+    elapsed,
+    laps,
+    previous,
+    saved,
+    mode,
+    standings,
+    difficulty,
+  } = useRace();
+  if (mode === "quick")
+    return (
+      <div className="race-panel">
+        <div className="results">
+          <small>
+            {rules.name} / {difficulty}
+          </small>
+          <h1>
+            FINISHED {standings.findIndex((p) => p.id === "player") + 1}/
+            {standings.length}
+          </h1>
+          <ol className="order">
+            {standings.map((p, i) => (
+              <li key={p.id} className={p.id === "player" ? "fast" : ""}>
+                <span style={{ color: "#" + p.color }}>&#9679;</span> {i + 1}.{" "}
+                {p.name}
+                <time>{p.finish === null ? "Racing" : time(p.finish)}</time>
+              </li>
+            ))}
+          </ol>
+          <div className="end-actions">
+            <button onClick={() => choose("quick")}>Race Again</button>
+            <button onClick={() => choose(null)}>Main Menu</button>
+          </div>
+        </div>
+      </div>
+    );
   const fast = Math.min(...laps),
     diff = previous ? elapsed - previous.total : 0;
   return (

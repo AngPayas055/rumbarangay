@@ -23,7 +23,7 @@ export function reset(k: Kart, course = practice) {
     quality: 0,
   });
 }
-export function collide(k: Kart, course = practice) {
+export function collide(k: Kart, course = practice, autoReset = true) {
   const track = course.points;
   const n = nearest(k.x, k.z, track),
     depth = n.distance - course.wall + c.radius;
@@ -35,7 +35,7 @@ export function collide(k: Kart, course = practice) {
       const dot = Math.sin(k.path) * n.x + Math.cos(k.path) * n.z;
       if (dot * k.speed > 0) k.speed *= 1 - c.bounce * Math.abs(dot);
     }
-    if (k.stuck > c.recovery) {
+    if (autoReset && k.stuck > c.recovery) {
       reset(k, course);
       return true;
     }

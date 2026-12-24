@@ -155,7 +155,7 @@ export function Toolbar({ touch }: { touch: boolean }) {
 }
 export function Menu() {
   const bridge = useRace((s) => s.course.environment === "strait");
-  const trial = useRace((s) => s.mode === "trial");
+  const trial = useRace((s) => s.mode === "trial" || s.mode === "quick");
   const { quality, auto, showFPS, showMap } = preferences();
   return (
     <article>
@@ -167,7 +167,7 @@ export function Menu() {
             <button
               onClick={() => {
                 if (window.confirm("Restart and discard this run?"))
-                  choose("trial");
+                  choose(useRace.getState().mode);
               }}
             >
               Restart Race

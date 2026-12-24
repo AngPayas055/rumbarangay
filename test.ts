@@ -1,3 +1,4 @@
+import "./field-test";
 import "./rush-track-test";
 import "./race-test";
 import { projectCourse } from "./game/minimap";

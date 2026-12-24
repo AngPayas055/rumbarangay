@@ -80,7 +80,7 @@ export default function Game() {
   } = useHud();
   const course = useRace((s) => s.course);
   const phase = useRace((s) => s.phase),
-    trial = useRace((s) => s.mode === "trial");
+    trial = useRace((s) => s.mode === "trial" || s.mode === "quick");
   const playing = useHud((s) => s.playing);
   if (error)
     return (

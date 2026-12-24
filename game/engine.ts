@@ -72,8 +72,9 @@ export function start(
     scale();
     observer?.observe(canvas);
     window.visualViewport?.addEventListener("resize", resize);
-    let { scene, draw, camera } = world(engine),
+    let { scene, draw, camera, rivals } = world(engine),
       current = practice;
+    let resultsChanged = false;
     let switching = false;
     let switchStart = 0;
     stop = listen();
@@ -91,12 +92,13 @@ export function start(
         if (current !== race.course) {
           scene.dispose();
           current = race.course;
-          ({ scene, draw, camera } = world(engine, current));
+          ({ scene, draw, camera, rivals } = world(engine, current));
           switching = true;
           switchStart = performance.now();
           acc = 0;
         }
         if (switching) {
+          rivals(game.field, k);
           draw(k, 0);
           camera(k, !!s.far, 1);
           scene.render();
@@ -117,14 +119,25 @@ export function start(
         if (priorLight !== Math.ceil(race.remaining / 1000)) last = -Infinity;
         const paused = race.phase !== "racing";
         if (takeReset() && !paused) {
-          if (race.mode === "trial") {
+          if (race.mode !== "practice") {
             race.recover(k);
             acc = 0;
           } else reset(k, current);
         }
-        if (!paused) acc += race.mode === "trial" ? Math.min(delta, 0.1) : dt;
+        if (!paused)
+          acc += race.mode !== "practice" ? Math.min(delta, 0.1) : dt;
         const controls = input();
         while (!paused && acc >= cfg.dt) {
+          if (game.field) {
+            acc -= cfg.dt;
+            game.field.tick(race.elapsed - acc * 1000, controls);
+            if (!race.active) {
+              game.finish();
+              acc = 0;
+              break;
+            }
+            continue;
+          }
           const x = k.x,
             z = k.z;
           const recovered = step(k, controls, current);
@@ -139,6 +152,23 @@ export function start(
             }
           }
         }
+        const field = game.field;
+        if (
+          paused &&
+          field &&
+          race.phase === "finished" &&
+          field.bots.some((b) => !b.done)
+        ) {
+          const finished = field.bots.filter((b) => b.done).length;
+          acc += dt;
+          while (acc >= cfg.dt) {
+            field.tick(field.clock + cfg.dt * 1000, controls);
+            acc -= cfg.dt;
+          }
+          resultsChanged ||=
+            field.bots.filter((b) => b.done).length !== finished;
+        }
+        rivals(field, k);
         onPose(k);
         const surface =
           current.environment === "strait"
@@ -166,7 +196,13 @@ export function start(
           if (race.phase === "loading" && scene.isReady()) {
             race.loaded();
             game.publish();
-          } else if (race.mode === "trial" && race.active) game.publish();
+          } else if (
+            (race.mode !== "practice" && race.active) ||
+            resultsChanged
+          ) {
+            game.publish();
+            resultsChanged = false;
+          }
           if (s.ready && !race.active) return;
           useHud.setState({
             kart: { ...k },

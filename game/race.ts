@@ -10,7 +10,7 @@ type Phase =
   | "racing"
   | "paused"
   | "finished";
-export type Mode = "practice" | "trial";
+export type Mode = "practice" | "trial" | "quick";
 export class Race {
   constructor(public course = practice) {}
   phase: Phase = "loading";
@@ -44,8 +44,8 @@ export class Race {
       return true;
     }
     this.phase = "ready";
-    if (mode === "trial") k.fuel = rules.startingFuel;
-    this.remaining = mode === "trial" ? rules.countdownMs : 0;
+    if (mode !== "practice") k.fuel = rules.startingFuel;
+    this.remaining = mode !== "practice" ? rules.countdownMs : 0;
     this.origin = now + this.remaining;
     return true;
   }
@@ -80,7 +80,7 @@ export class Race {
     return (this.elapsed - prior) / 1000;
   }
   recover(k: Kart) {
-    if (this.phase !== "racing" || this.mode !== "trial") return;
+    if (this.phase !== "racing" || this.mode === "practice") return;
     const safe = this.next
       ? this.course.recovery[this.next - 1]
       : this.laps.length
@@ -99,7 +99,7 @@ export class Race {
     this.until = this.elapsed + 1700;
   }
   move(a: Pick<Kart, "x" | "z">, k: Kart, endMs: number) {
-    if (this.mode !== "trial" || this.phase !== "racing") return;
+    if (this.mode === "practice" || this.phase !== "racing") return;
     this.wrong =
       !k.stuck && backwards(a, k, this.course.points) ? this.wrong + cfg.dt : 0;
     const gate = this.course.gates[this.next];

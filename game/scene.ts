@@ -1,3 +1,4 @@
+import { opponents } from "./opponents";
 import { strait } from "./strait";
 import { practice } from "./registry";
 import { Scene } from "@babylonjs/core/scene";
@@ -29,5 +30,5 @@ export function world(engine: Engine, course = practice) {
   const camera = chase();
   if (course.environment === "strait" && scene.activeCamera)
     scene.activeCamera.maxZ = 550;
-  return { scene, draw: vehicle(make), camera };
+  return { scene, draw: vehicle(make), rivals: opponents(scene, make), camera };
 }

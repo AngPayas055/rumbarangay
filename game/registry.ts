@@ -37,24 +37,35 @@ function define(d: Definition) {
   const along = (p: { x: number; z: number }) =>
     (position(p) - origin + length) % length;
   const bounds = [0, ...d.gates.map(along), length];
+  function validated(p: { x: number; z: number }, next: number) {
+    const distance = along(p);
+    const low = bounds[next],
+      high = bounds[next + 1];
+    if (next === 0 && distance > length - 100) return distance - length;
+    return distance >= low && distance <= high ? distance : low;
+  }
   function progress(
     p: { x: number; z: number },
     completed: number,
     next: number,
   ) {
     if (completed >= d.laps) return 100;
-    const distance = along(p);
-    const low = bounds[next],
-      high = bounds[next + 1];
-    // Grid behind the line and wrong-way travel cannot bypass ordered gates.
-    const current = distance >= low && distance <= high ? distance : low;
+    const current = Math.max(0, validated(p, next));
     return Math.min(
       99,
       Math.floor((100 * (completed + current / length)) / d.laps),
     );
   }
   const map = projectCourse({ points: d.points, closed: true });
-  return { ...d, length, progress, map, preview: map.path, recovery: d.gates };
+  return {
+    ...d,
+    length,
+    validated,
+    progress,
+    map,
+    preview: map.path,
+    recovery: d.gates,
+  };
 }
 export type Track = ReturnType<typeof define>;
 export const practice = define({

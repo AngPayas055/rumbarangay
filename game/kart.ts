@@ -2,9 +2,8 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import type { Part } from "./art";
 import type { Kart } from "./state";
-export function vehicle(p: Part) {
-  const root = new TransformNode("kart"),
-    body = new TransformNode("shell");
+export function vehicle(p: Part, root = new TransformNode("kart")) {
+  const body = new TransformNode("shell");
   body.parent = root;
   const black = "171931",
     gold = "ffb914",

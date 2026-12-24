@@ -354,3 +354,52 @@
     font-size: 18px;
   }
 }
+
+.ai-options {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.ai-options small {
+  margin-right: auto;
+}
+.ai-options button {
+  background: #0e2342;
+  padding: 6px 14px;
+  color: white;
+}
+.ai-options button[aria-pressed="true"] {
+  color: #34ffdf;
+  border-color: currentColor;
+  background: #0c3747;
+}
+.picker:has(.ai-options) .choices button {
+  font-size: clamp(15px, 3vw, 28px);
+  padding: 12px;
+}
+.order {
+  margin: auto;
+  max-width: 410px;
+  text-align: left;
+  font: 700 clamp(14px, 2.4vh, 21px)/1.45 Arial;
+}
+.order time {
+  float: right;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-height: 530px) {
+  .ai-options button {
+    min-height: 34px;
+    font-size: 13px;
+  }
+  .ai-options {
+    margin-bottom: 6px;
+  }
+  .picker:has(.ai-options) .choices button {
+    padding: 7px;
+  }
+  .picker:has(.ai-options) h1 {
+    font-size: 30px;
+  }
+}
