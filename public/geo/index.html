@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>San Juanico Rush | Sources and data</title>
+  <style>
+    body {
+      font: 16px/1.6 system-ui;
+      background: #09182f;
+      color: #eaf3ff;
+      max-width: 760px;
+      margin: 4vh auto;
+      padding: 20px;
+    }
+    a {
+      color: #61efdf;
+    }
+    h1 {
+      color: #ffdc36;
+    }
+    h2 {
+      font-size: 1.25em;
+    }
+    code {
+      overflow-wrap: anywhere;
+    }
+  </style>
+  <h1>San Juanico Rush</h1>
+  <p>
+    Geography &copy;
+    <a href="https://www.openstreetmap.org/copyright"
+      >OpenStreetMap contributors</a
+    >. Both the extracted geographical database and Rumbarangay's modified
+    racing database are available under the
+    <a href="https://opendatacommons.org/licenses/odbl/1-0/"
+      >Open Database License 1.0</a
+    >. Individual database contents are subject to the
+    <a href="https://opendatacommons.org/licenses/dbcl/1-0/"
+      >Database Contents License 1.0</a
+    >. Keep the attribution and license notices when redistributing the
+    databases.
+  </p>
+  <p>
+    <a download href="osm.json">Download the selected OSM ways</a> &middot;
+    <a download href="juanico.json">Download the generated racing database</a>
+  </p>
+  <h2>Source and processing</h2>
+  <p>
+    Downloaded 24 December 2026 from the OpenStreetMap API 0.6
+    <a
+      href="https://api.openstreetmap.org/api/0.6/map.json?bbox=124.965,11.28,125.01,11.325"
+      >eastern</a
+    >
+    and
+    <a
+      href="https://api.openstreetmap.org/api/0.6/map.json?bbox=124.942,11.28,124.966,11.327"
+      >western</a
+    >
+    extracts. Source JSON retains way IDs, way versions and ordered
+    longitude/latitude coordinates. It omits user metadata, unrelated features
+    and tags. No map tiles or photographs are used.
+  </p>
+  <p>
+    Maharlika Highway ways 1557301194, 653676345 and 769916311 connect Cabalawan
+    to
+    <a href="https://www.openstreetmap.org/way/311105374"
+      >bridge way 311105374</a
+    >. Way 769916312 continues onto Samar. Coastal ways are stitched in source
+    order with inland closure edges beyond the playable area. Islands use ways
+    68954124, 68954125, 68954129 and 68954208.
+  </p>
+  <h2>Racing changes</h2>
+  <p>
+    The projection uses east and north offsets around 124.970 E, 11.303 N at
+    27.2% horizontal scale. The highway is resampled at roughly four game metres
+    and smoothed. A single widened deck carries two lanes per direction. Its
+    height, trusses, ramps and supports are artistic approximations. No measured
+    elevation model is included. Hills, palms and houses are procedural
+    placeholders on mapped land.
+  </p>
+  <p>
+    The compact junctions cannot accommodate the widened course at this scale.
+    The return turns are enlarged 22 m radius semicircles with flared entries.
+    The Leyte turn uses the centre of Cabalawan Rotonda (1409951182, 1557301195,
+    1557301197) with the first 48 game metres eased. The Samar turn is centred
+    on the Maharlika / San Juanico-Basey junction (173114207, 259873650 and
+    1125773124). These turns are racing adaptations, not surveyed traffic
+    routes. This map is unsuitable for navigation.
+  </p>
+  <h2>Rebuilding</h2>
+  <p>
+    From the frontend directory use
+    <code>node scripts/import-osm.mjs east.json west.json</code> to replace the
+    selected data only when refreshing the source extracts. Run
+    <code>npm run geo</code> to rebuild from local data. Review changed way IDs,
+    route continuity and license notices, test both directions and increment the
+    track version in game/registry.ts for material changes. No network access is
+    needed during play.
+  </p>
+</html>

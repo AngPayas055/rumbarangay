@@ -3,11 +3,12 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test": "tsc test.ts --skipLibCheck --esModuleInterop --target es2020 --module commonjs --outDir .tests && node .tests/test.js",
+    "test": "tsc test.ts --skipLibCheck --esModuleInterop --resolveJsonModule --target es2020 --module commonjs --outDir .tests && node .tests/test.js",
     "dev": "next dev",
     "build": "next build",
     "lint": "eslint app game",
-    "start": "next start"
+    "start": "next start",
+    "geo": "node scripts/build-juanico.mjs"
   },
   "keywords": [],
   "author": "",
@@ -17,9 +18,11 @@
     "@babylonjs/core": "^9.40.0",
     "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.3.5",
+    "@types/earcut": "^3.0.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "earcut": "^3.3.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.3",
     "next": "^16.5.3",

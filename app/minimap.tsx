@@ -1,5 +1,5 @@
 import { useRace } from "../game/session";
-import { gates } from "../game/gates";
+
 import {
   memo,
   useImperativeHandle,
@@ -7,11 +7,7 @@ import {
   type Ref,
   type ReactNode,
 } from "react";
-import { track, startLine } from "../game/track";
-import { projectCourse, type Course, type Pose } from "../game/minimap";
-
-const course: Course = { points: track, closed: true, start: startLine };
-const map = projectCourse(course);
+import type { Pose } from "../game/minimap";
 export type MarkerUpdate = (kart: Pose) => void;
 type Participant = Pose & {
   id: string;
@@ -25,10 +21,29 @@ type Props = {
 };
 
 const Outline = memo(function Outline() {
+  const course = useRace((s) => s.course);
+  const { map } = course;
+  const bridge = course.environment === "strait";
   return (
     <g strokeLinejoin="round" strokeLinecap="round">
-      <path d={map.path} stroke="#e6effa" fill="none" strokeWidth="6" />
-      {map.direction && (
+      <path
+        d={map.path}
+        stroke="#e6effa"
+        fill="none"
+        strokeWidth={bridge ? 2.6 : 6}
+      />
+      {bridge && (
+        <path
+          d={map.path
+            .split("L")
+            .slice(0, course.points.length / 2)
+            .join("L")}
+          stroke="#47e4db"
+          strokeWidth="2.6"
+          fill="none"
+        />
+      )}
+      {!bridge && map.direction && (
         <path
           transform={map.transform(map.direction)}
           d="M-7 4L0 -5L7 4"
@@ -37,7 +52,7 @@ const Outline = memo(function Outline() {
           strokeWidth="7"
         />
       )}
-      {map.direction && (
+      {!bridge && map.direction && (
         <path
           transform={map.transform(map.direction)}
           d="M-7 4L0 -5L7 4"
@@ -46,7 +61,7 @@ const Outline = memo(function Outline() {
           strokeWidth="3.5"
         />
       )}
-      {[course.start, course.finish].map(
+      {[course.finish].map(
         (line, i) =>
           line && (
             <path
@@ -58,14 +73,27 @@ const Outline = memo(function Outline() {
             />
           ),
       )}
-      {course.checkpoints?.map((p, i) => {
-        const { x, y } = map.project(p);
-        return <circle key={i} cx={x} cy={y} r="4" fill="#34ffdf" />;
-      })}
+      {bridge &&
+        [course.gates[1], course.gates[8]].map((p, i) => (
+          <path
+            key={i}
+            transform={map.transform(p)}
+            d="M-3 3L0 -3L3 3"
+            stroke="#ffdc36"
+            strokeWidth={2}
+            fill="none"
+          />
+        ))}
     </g>
   );
 });
 function RaceGates() {
+  const {
+    map,
+    gates,
+    finish: startLine,
+    environment,
+  } = useRace((s) => s.course);
   const trial = useRace((s) => s.mode === "trial"),
     next = useRace((s) => s.next);
   if (!trial) return null;
@@ -78,7 +106,7 @@ function RaceGates() {
             key={i}
             cx={x}
             cy={y}
-            r={next === i ? 6 : 3.6}
+            r={next === i ? 6 : environment === "strait" ? 2 : 3.6}
             fill={i < next ? "#438498" : "#34ffdf"}
             stroke={next === i ? "#fff" : "#10203b"}
             strokeWidth={next === i ? 2.5 : 1.3}
@@ -102,6 +130,7 @@ export const Minimap = memo(function Minimap({
   participants,
   renderParticipant,
 }: Props) {
+  const map = useRace((s) => s.course.map);
   const arrow = useRef<SVGPathElement>(null);
   useImperativeHandle(
     ref,
@@ -112,7 +141,7 @@ export const Minimap = memo(function Minimap({
       if (el.getAttribute("transform") !== next)
         el.setAttribute("transform", next);
     },
-    [],
+    [map],
   );
   return (
     <svg

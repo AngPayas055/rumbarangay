@@ -273,3 +273,84 @@
     gap: 4px;
   }
 }
+
+.courses {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.courses button {
+  flex: 1;
+  display: flex;
+  text-align: left;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  font-size: clamp(15px, 2.5vw, 22px);
+  letter-spacing: -0.5px;
+  background: #071831e8;
+}
+.courses button[aria-pressed="true"] {
+  border-color: #34ffdf;
+  box-shadow: inset 0 0 0 1px #34ffdf;
+  background: #0c3747;
+}
+.courses svg {
+  width: 28%;
+  color: #34ffdf;
+  flex-shrink: 0;
+}
+.courses small {
+  font-size: 10px;
+  letter-spacing: 1px;
+  margin: 0 0 5px;
+}
+.courses p {
+  color: #b6cbdc;
+  margin-top: 5px;
+}
+.credit {
+  font: 12px Arial;
+  color: #d6e6ee;
+  margin-top: 9px;
+}
+.credit a {
+  color: #80fff0;
+  text-decoration: underline;
+}
+@media (max-height: 530px) {
+  .picker h1 {
+    font-size: clamp(26px, 10vh, 46px);
+    margin: 0 0 10px;
+  }
+  .courses button,
+  .choices button {
+    padding: 8px 12px;
+  }
+  .courses svg {
+    width: clamp(42px, 16vh, 74px);
+  }
+  .choices small {
+    margin: 0 0 4px;
+  }
+  .picker p,
+  .credit {
+    margin-top: 4px;
+  }
+}
+@media (max-width: 590px) {
+  .courses button {
+    gap: 5px;
+    padding: 6px;
+  }
+  .courses small {
+    font-size: 8px;
+  }
+  .courses p,
+  .credit {
+    font-size: 10px;
+  }
+  .choices button {
+    font-size: 18px;
+  }
+}

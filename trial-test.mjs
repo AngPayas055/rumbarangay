@@ -14,7 +14,8 @@ try {
     p.on("dialog", (d) => d.accept());
     p.on("pageerror", console.error);
     await p.goto(process.env.GAME_URL || "http://localhost:3049");
-    const click = (name) => p.getByRole("button", { name }).click();
+    const click = (name) =>
+      p.getByRole("button", { name, exact: true }).click();
     if (mobile) await click("Continue without fullscreen");
     await click("Time Trial");
     await expect(p.locator(".lights")).toHaveText("3");

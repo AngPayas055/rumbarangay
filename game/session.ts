@@ -1,3 +1,4 @@
+import type { Track } from "./registry";
 import { create } from "zustand";
 import { Race, type Mode } from "./race";
 import { readBest, saveBest, type Best } from "./records";
@@ -5,6 +6,7 @@ import { clearInput, useHud } from "./input";
 import type { Kart } from "./state";
 function snapshot(r: Race, previous: Best | null, saved: boolean) {
   return {
+    course: r.course,
     phase: r.phase,
     mode: r.mode,
     laps: r.laps,
@@ -18,22 +20,23 @@ function snapshot(r: Race, previous: Best | null, saved: boolean) {
   };
 }
 export const useRace = create(() => snapshot(new Race(), null, true));
-let select: ((mode: Mode | null) => void) | undefined;
-export function choose(mode: Mode | null) {
-  select?.(mode);
+let select: ((mode: Mode | null, course?: Track) => void) | undefined;
+export function choose(mode: Mode | null, course?: Track) {
+  select?.(mode, course);
 }
 export function session(k: Kart) {
   const race = new Race();
-  let previous = readBest(),
+  let previous = readBest(race.course),
     saved = true;
   function publish() {
     useRace.setState(snapshot(race, previous, saved));
   }
   publish();
-  select = (mode) => {
+  select = (mode, course) => {
+    if (course && race.phase === "selection") race.course = course;
     if (!race.select(mode, k, performance.now())) return;
     clearInput();
-    previous = readBest();
+    previous = readBest(race.course);
     saved = true;
     useHud.setState({
       playing: !!mode,
@@ -58,7 +61,7 @@ export function session(k: Kart) {
     finish() {
       clearInput();
       useHud.setState({ playing: false });
-      previous = readBest() ?? previous;
+      previous = readBest(race.course) ?? previous;
       saved = saveBest(race, previous);
       publish();
     },

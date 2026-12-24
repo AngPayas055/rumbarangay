@@ -1,3 +1,5 @@
+import { strait } from "./strait";
+import { practice } from "./registry";
 import { Scene } from "@babylonjs/core/scene";
 import type { Engine } from "@babylonjs/core/Engines/engine";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
@@ -8,7 +10,7 @@ import { art } from "./art";
 import { vehicle } from "./kart";
 import { scenery } from "./scenery";
 import { chase } from "./camera";
-export function world(engine: Engine) {
+export function world(engine: Engine, course = practice) {
   const scene = new Scene(engine);
   scene.clearColor = new Color4(0.32, 0.8, 1, 1);
   scene.fogMode = Scene.FOGMODE_LINEAR;
@@ -19,6 +21,10 @@ export function world(engine: Engine) {
   new DirectionalLight("sun", new Vector3(-0.6, -1, 0.4), scene).intensity =
     0.77;
   const make = art(scene);
-  scenery(make);
+  if (course.environment === "strait") {
+    scene.fogStart = 115;
+    scene.fogEnd = 500;
+    strait(scene, make);
+  } else scenery(make);
   return { scene, draw: vehicle(make), camera: chase() };
 }

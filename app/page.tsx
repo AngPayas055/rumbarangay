@@ -78,6 +78,7 @@ export default function Game() {
     fps,
     ready,
   } = useHud();
+  const course = useRace((s) => s.course);
   const phase = useRace((s) => s.phase),
     trial = useRace((s) => s.mode === "trial");
   const playing = useHud((s) => s.playing);
@@ -138,7 +139,7 @@ export default function Game() {
           {!trial && (
             <header>
               <strong>▰▰▰</strong> RUMBARANGAY{" "}
-              <small>01　/　PRACTICE CIRCUIT</small>
+              <small>{course.name.toUpperCase()}</small>
             </header>
           )}
 

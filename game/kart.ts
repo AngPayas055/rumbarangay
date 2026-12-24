@@ -40,8 +40,9 @@ export function vehicle(p: Part) {
       wheels.push(axle);
     }
   }
-  return (k: Kart, dt: number) => {
-    root.position.set(k.x, 0, k.z);
+  return (k: Kart, dt: number, y = 0, pitch = 0) => {
+    root.position.set(k.x, y, k.z);
+    root.rotation.x = -pitch;
     root.rotation.y = k.yaw;
     body.rotation.z = -k.steer * 0.1 * Math.min(1, Math.abs(k.speed) / 20);
     wheel.rotation.y = k.steer;

@@ -1,8 +1,10 @@
+import { practice } from "./registry";
 import { cfg as c } from "./config";
-import { nearest, track } from "./track";
+import { nearest } from "./track";
 import type { Kart } from "./state";
-export function reset(k: Kart) {
-  const i = nearest(k.x, k.z).index,
+export function reset(k: Kart, course = practice) {
+  const track = course.points;
+  const i = nearest(k.x, k.z, track).index,
     p = track[i],
     b = track[(i + 1) % track.length];
   const yaw = Math.atan2(b.x - p.x, b.z - p.z);
@@ -21,9 +23,10 @@ export function reset(k: Kart) {
     quality: 0,
   });
 }
-export function collide(k: Kart) {
-  const n = nearest(k.x, k.z),
-    depth = n.distance - c.wall + c.radius;
+export function collide(k: Kart, course = practice) {
+  const track = course.points;
+  const n = nearest(k.x, k.z, track),
+    depth = n.distance - course.wall + c.radius;
   if (depth >= -0.02) {
     k.stuck += c.dt;
     if (depth > 0) {
@@ -33,7 +36,7 @@ export function collide(k: Kart) {
       if (dot * k.speed > 0) k.speed *= 1 - c.bounce * Math.abs(dot);
     }
     if (k.stuck > c.recovery) {
-      reset(k);
+      reset(k, course);
       return true;
     }
   } else k.stuck = 0;

@@ -32,14 +32,20 @@ export const track = nodes.flatMap((_, i) =>
     return { x: axis(0), z: axis(1) };
   }),
 );
-export function nearest(x: number, z: number) {
+export function nearest(
+  x: number,
+  z: number,
+  points: readonly { x: number; z: number; y?: number }[] = track,
+) {
+  let y = 0,
+    slope = 0;
   let best = Infinity,
     nx = 0,
     nz = 0,
     index = 0;
-  for (let i = 0; i < track.length; i++) {
-    const a = track[i],
-      b = track[(i + 1) % track.length],
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i],
+      b = points[(i + 1) % points.length],
       u = b.x - a.x,
       v = b.z - a.z;
     const t = Math.min(
@@ -51,13 +57,23 @@ export function nearest(x: number, z: number) {
       q = dx * dx + dz * dz;
     if (q < best) {
       best = q;
+      const dy = (b.y ?? 0) - (a.y ?? 0);
+      y = (a.y ?? 0) + t * dy;
+      slope = dy / Math.sqrt(u * u + v * v);
       nx = dx;
       nz = dz;
       index = i;
     }
   }
   const distance = Math.sqrt(best);
-  return { distance, x: nx / (distance || 1), z: nz / (distance || 1), index };
+  return {
+    y,
+    slope,
+    distance,
+    x: nx / (distance || 1),
+    z: nz / (distance || 1),
+    index,
+  };
 }
 
 export const startLine = { x: 0, z: -37, yaw: 0 };

@@ -1,3 +1,5 @@
+import { nearest } from "./track";
+import { practice } from "./registry";
 import { session } from "./session";
 import { preferences, loadSettings } from "./preferences";
 import { clearInput } from "./input";
@@ -70,7 +72,10 @@ export function start(
     scale();
     observer?.observe(canvas);
     window.visualViewport?.addEventListener("resize", resize);
-    const { scene, draw, camera } = world(engine);
+    let { scene, draw, camera } = world(engine),
+      current = practice;
+    let switching = false;
+    let switchStart = 0;
     stop = listen();
     const k = spawn();
     const game = session(k),
@@ -83,6 +88,27 @@ export function start(
       try {
         const s = useHud.getState();
         if (s.recovering) return;
+        if (current !== race.course) {
+          scene.dispose();
+          current = race.course;
+          ({ scene, draw, camera } = world(engine, current));
+          switching = true;
+          switchStart = performance.now();
+          acc = 0;
+        }
+        if (switching) {
+          draw(k, 0);
+          camera(k, !!s.far, 1);
+          scene.render();
+          if (!scene.isReady()) {
+            if (performance.now() - switchStart > 30000)
+              throw Error("Track loading timed out");
+            return;
+          }
+          switching = false;
+          race.prepare(performance.now());
+        }
+
         const far = s.far;
         const dt = Math.min(0.1, engine.getDeltaTime() / 1000);
         if (race.phase === "ready") acc = 0;
@@ -94,14 +120,14 @@ export function start(
           if (race.mode === "trial") {
             race.recover(k);
             acc = 0;
-          } else reset(k);
+          } else reset(k, current);
         }
         if (!paused) acc += race.mode === "trial" ? Math.min(delta, 0.1) : dt;
         const controls = input();
         while (!paused && acc >= cfg.dt) {
           const x = k.x,
             z = k.z;
-          const recovered = step(k, controls);
+          const recovered = step(k, controls, current);
           acc -= cfg.dt;
           if (race.mode === "trial") {
             if (recovered) race.recover(k);
@@ -114,8 +140,26 @@ export function start(
           }
         }
         onPose(k);
-        draw(k, paused ? 0 : dt);
-        camera(k, far, dt);
+        const surface =
+          current.environment === "strait"
+            ? nearest(k.x, k.z, current.points)
+            : null;
+        const tangent = surface ? current.points[surface.index] : null;
+        const next = surface
+          ? current.points[(surface.index + 1) % current.points.length]
+          : null;
+        const yaw =
+          tangent && next
+            ? Math.atan2(next.x - tangent.x, next.z - tangent.z)
+            : 0;
+        const gradient = surface?.slope ?? 0;
+        draw(
+          k,
+          paused ? 0 : dt,
+          surface?.y,
+          Math.atan(gradient * Math.cos(k.yaw - yaw)),
+        );
+        camera(k, far, dt, surface?.y, gradient * Math.cos(k.path - yaw));
         scene.render();
         if (performance.now() - last > 65) {
           last = performance.now();

@@ -25,7 +25,12 @@ export const gates: Pose[] = [
     b = track[(i + 1) % track.length];
   return { ...track[i], yaw: Math.atan2(b.x - a.x, b.z - a.z) };
 });
-export function crossing(g: Pose, a: Point, b: Point) {
+export function crossing(
+  g: Pose,
+  a: Point,
+  b: Point,
+  width = rules.gateHalfWidth,
+) {
   const dx = Math.sin(g.yaw),
     dz = Math.cos(g.yaw);
   const from = (a.x - g.x) * dx + (a.z - g.z) * dz,
@@ -34,16 +39,16 @@ export function crossing(g: Pose, a: Point, b: Point) {
   const t = -from / (to - from);
   const lateral =
     (a.x + (b.x - a.x) * t - g.x) * dz - (a.z + (b.z - a.z) * t - g.z) * dx;
-  return Math.abs(lateral) <= rules.gateHalfWidth ? t : null;
+  return Math.abs(lateral) <= width ? t : null;
 }
-export function backwards(a: Point, b: Point) {
+export function backwards(a: Point, b: Point, points = track) {
   const x = b.x - a.x,
     z = b.z - a.z,
     d = Math.hypot(x, z);
   if (d < rules.wrongWaySpeed * cfg.dt) return false;
-  const i = nearest(b.x, b.z).index,
-    p = track[i],
-    q = track[(i + 1) % track.length];
+  const i = nearest(b.x, b.z, points).index,
+    p = points[i],
+    q = points[(i + 1) % points.length];
   return (
     x * (q.x - p.x) + z * (q.z - p.z) <
     rules.wrongWayDot * d * Math.hypot(q.x - p.x, q.z - p.z)

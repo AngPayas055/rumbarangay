@@ -1,12 +1,13 @@
+import { practice } from "./registry";
 import type { Kart, Input } from "./state";
 import { cfg as c, approach, clamp } from "./config";
 import { nearest } from "./track";
 import { collide } from "./collision";
 import { drift } from "./drift";
 import { nitro, regenerate } from "./nitro";
-export function step(k: Kart, i: Input) {
+export function step(k: Kart, i: Input, course = practice) {
   const dt = c.dt,
-    road = nearest(k.x, k.z).distance < c.road;
+    road = nearest(k.x, k.z, course.points).distance < course.road;
   k.steer = approach(k.steer, i.turn, dt * c.steerRate);
   drift(k, i.drift, road);
   nitro(k, i.nitro && !i.brake);
@@ -45,6 +46,6 @@ export function step(k: Kart, i: Input) {
     dz = Math.cos(k.path);
   k.x += dx * dt * k.speed;
   k.z += dz * dt * k.speed;
-  if (collide(k)) return true;
+  if (collide(k, course)) return true;
   regenerate(k, (k.x - x) * dx + (k.z - z) * dz);
 }

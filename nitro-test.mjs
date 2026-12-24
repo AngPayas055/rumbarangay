@@ -11,7 +11,7 @@ try {
     });
     await p.goto(process.env.GAME_URL || "http://localhost:3045");
     if (touch) await p.getByText("Continue without fullscreen").click();
-    await p.getByRole("button", { name: "Practice" }).click();
+    await p.getByRole("button", { name: "Practice", exact: true }).click();
     await expect(p.locator("output")).toHaveText("", { timeout: 12000 });
     const key = p.keyboard;
     const speed = p.locator("section b");

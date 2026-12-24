@@ -1,3 +1,4 @@
+import { Attribution } from "./race-ui";
 import { choose, useRace } from "../game/session";
 import { useEffect, useState } from "react";
 import { canRecommend, rememberChoice } from "../game/fullscreen";
@@ -153,6 +154,7 @@ export function Toolbar({ touch }: { touch: boolean }) {
   );
 }
 export function Menu() {
+  const bridge = useRace((s) => s.course.environment === "strait");
   const trial = useRace((s) => s.mode === "trial");
   const { quality, auto, showFPS, showMap } = preferences();
   return (
@@ -221,6 +223,11 @@ export function Menu() {
             onChange={(e) => update({ showMap: e.target.checked })}
           />
         </label>
+        {bridge && (
+          <p className="credit">
+            <Attribution />
+          </p>
+        )}
         <details>
           <summary>Install Rumbarangay</summary>Open your browser menu and
           choose Install app or Add to Home Screen. On iPhone or iPad, use the

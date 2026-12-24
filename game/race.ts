@@ -1,4 +1,5 @@
-import { backwards, circuit, crossing, rules } from "./gates";
+import { practice } from "./registry";
+import { backwards, crossing, rules } from "./gates";
 import { cfg } from "./config";
 import { spawn, type Kart } from "./state";
 type Phase =
@@ -11,6 +12,7 @@ type Phase =
   | "finished";
 export type Mode = "practice" | "trial";
 export class Race {
+  constructor(public course = practice) {}
   phase: Phase = "loading";
   mode: Mode | null = null;
   private resumePhase: Phase = "ready";
@@ -34,8 +36,8 @@ export class Race {
   }
   select(mode: Mode | null, k: Kart, now: number) {
     if (!["selection", "paused", "finished"].includes(this.phase)) return false;
-    Object.assign(this, new Race());
-    Object.assign(k, spawn());
+    Object.assign(this, new Race(this.course));
+    Object.assign(k, spawn(), this.course.grid, { path: this.course.grid.yaw });
     this.mode = mode;
     if (!mode) {
       this.phase = "selection";
@@ -46,6 +48,11 @@ export class Race {
     this.remaining = mode === "trial" ? rules.countdownMs : 0;
     this.origin = now + this.remaining;
     return true;
+  }
+  prepare(now: number) {
+    if (this.phase === "ready") this.origin = now + this.remaining;
+    else if (this.phase === "paused" && this.resumePhase === "ready")
+      this.origin = this.stopped + this.remaining;
   }
   pause(value: boolean, now: number) {
     if (
@@ -75,10 +82,10 @@ export class Race {
   recover(k: Kart) {
     if (this.phase !== "racing" || this.mode !== "trial") return;
     const safe = this.next
-      ? circuit.gates[this.next - 1]
+      ? this.course.recovery[this.next - 1]
       : this.laps.length
-        ? circuit.finish
-        : spawn();
+        ? this.course.finish
+        : this.course.grid;
     const fuel = k.fuel;
     Object.assign(k, spawn(), {
       x: safe.x,
@@ -93,23 +100,27 @@ export class Race {
   }
   move(a: Pick<Kart, "x" | "z">, k: Kart, endMs: number) {
     if (this.mode !== "trial" || this.phase !== "racing") return;
-    this.wrong = !k.stuck && backwards(a, k) ? this.wrong + cfg.dt : 0;
-    const gate = circuit.gates[this.next];
+    this.wrong =
+      !k.stuck && backwards(a, k, this.course.points) ? this.wrong + cfg.dt : 0;
+    const gate = this.course.gates[this.next];
     if (gate) {
-      if (crossing(gate, a, k) !== null) this.next++;
-      else if (this.next > 0 && crossing(circuit.finish, a, k) !== null) {
+      if (crossing(gate, a, k, this.course.wall) !== null) this.next++;
+      else if (
+        this.next > 0 &&
+        crossing(this.course.finish, a, k, this.course.wall) !== null
+      ) {
         this.notice = "Missed gate. Reset to recover.";
         this.until = this.elapsed + 3500;
       }
       return;
     }
-    const fraction = crossing(circuit.finish, a, k);
+    const fraction = crossing(this.course.finish, a, k, this.course.wall);
     if (fraction === null) return;
     const stamp = Math.round(endMs - (1 - fraction) * cfg.dt * 1000);
     if (stamp <= this.lapStart) return;
     this.laps = [...this.laps, stamp - this.lapStart];
     this.next = 0;
-    if (this.laps.length === rules.laps) {
+    if (this.laps.length === this.course.laps) {
       this.elapsed = stamp;
       this.phase = "finished";
     }

@@ -1,9 +1,20 @@
+import { practice } from "./registry";
 import { rules } from "./gates";
 import type { Race } from "./race";
-const { trackId, trackVersion, physicsVersion, rulesVersion, laps } = rules;
-const identity = { trackId, trackVersion, physicsVersion, rulesVersion, laps };
-const key = "rumbarangay.trial." + Object.values(identity).join(".");
-export type Best = typeof identity & {
+function recordKey({ trackId, trackVersion, laps } = practice) {
+  const identity = {
+    trackId,
+    trackVersion,
+    physicsVersion: rules.physicsVersion,
+    rulesVersion: rules.rulesVersion,
+    laps,
+  };
+  return {
+    identity,
+    key: "rumbarangay.trial." + Object.values(identity).join("."),
+  };
+}
+export type Best = ReturnType<typeof recordKey>["identity"] & {
   total: number;
   times: number[];
   lap: number;
@@ -11,7 +22,7 @@ export type Best = typeof identity & {
   lapDate: string;
 };
 const positive = (n: number) => Number.isSafeInteger(n) && n > 0;
-function valid(times: number[], total: number) {
+function valid(times: number[], total: number, laps: number) {
   return (
     Array.isArray(times) &&
     times.length === laps &&
@@ -20,13 +31,14 @@ function valid(times: number[], total: number) {
     times.reduce((a, b) => a + b, 0) === total
   );
 }
-export function readBest(): Best | null {
+export function readBest(course = practice): Best | null {
+  const { key, identity } = recordKey(course);
   try {
     const b = JSON.parse(localStorage.getItem(key) || "null");
     if (
       b &&
       Object.entries(identity).every(([k, v]) => b[k] === v) &&
-      valid(b.times, b.total) &&
+      valid(b.times, b.total, course.laps) &&
       positive(b.lap) &&
       b.lap <= Math.min(...b.times) &&
       [b.date, b.lapDate].every(
@@ -40,7 +52,12 @@ export function readBest(): Best | null {
   return null;
 }
 export function saveBest(r: Race, old: Best | null) {
-  if (r.mode !== "trial" || r.phase !== "finished" || !valid(r.laps, r.elapsed))
+  const { key, identity } = recordKey(r.course);
+  if (
+    r.mode !== "trial" ||
+    r.phase !== "finished" ||
+    !valid(r.laps, r.elapsed, r.course.laps)
+  )
     return false;
   const now = new Date().toISOString(),
     fast = Math.min(...r.laps);

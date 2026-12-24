@@ -1,26 +1,66 @@
+import { useState } from "react";
+import { tracks } from "../game/registry";
+import { readBest } from "../game/records";
 import { choose, useRace } from "../game/session";
 import { time } from "../game/race";
-import { rules, gates } from "../game/gates";
+import { rules as defaults } from "../game/gates";
 import "./race.css";
 
 export function ModeSelection() {
-  const best = useRace((s) => s.previous);
+  const initial = useRace((s) => s.course);
+  const [rules, pick] = useState(initial);
+  const best = readBest(rules);
   return (
     <div className="race-panel">
       <div className="picker">
-        <small>01 &nbsp; / &nbsp; {rules.name}</small>
         <h1>
           RUMBA<span>RANGAY</span>
         </h1>
+        <div className="courses">
+          {tracks.map((t, i) => (
+            <button
+              key={t.trackId}
+              aria-pressed={rules === t}
+              aria-label={t.name}
+              onClick={() => pick(t)}
+            >
+              <svg viewBox="0 0 200 200">
+                <path
+                  d={t.preview}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={i ? 3 : 7}
+                />
+              </svg>
+              <div>
+                <small>
+                  0{i + 1} / {(t.length / 1000).toFixed(2)} KM / {t.laps} LAPS
+                </small>
+                {t.name}
+                <p>{t.difficulty}</p>
+              </div>
+            </button>
+          ))}
+        </div>
         <div className="choices">
-          <button aria-label="Practice" onClick={() => choose("practice")}>
+          <button
+            aria-label="Practice"
+            onClick={() => choose("practice", rules)}
+          >
             <small>01 / FREE DRIVE</small>Practice <span>&#8599;</span>
             <p>Unlimited track time</p>
           </button>
-          <button aria-label="Time Trial" onClick={() => choose("trial")}>
+          <button
+            aria-label="Time Trial"
+            onClick={() => choose("trial", rules)}
+          >
             <small>02 / SOLO</small>Time Trial <span>&#8599;</span>
             <p>{rules.laps} laps &nbsp; / &nbsp; Beat your best</p>
           </button>
+        </div>
+        <div className="credit">
+          {rules.description} &nbsp;{" "}
+          {rules.environment === "strait" && <Attribution />}
         </div>
         {best && (
           <p>
@@ -35,13 +75,15 @@ export function ModeSelection() {
 
 export function RaceHUD() {
   const r = useRace();
+  const rules = r.course,
+    gates = rules.gates;
   const current = r.elapsed - r.laps.reduce((a, b) => a + b, 0);
   const countdown = r.remaining
     ? Math.ceil(r.remaining / 1000)
     : r.elapsed < 850
       ? "GO!"
       : "";
-  const warning = r.wrong >= rules.wrongWaySeconds ? "WRONG WAY" : r.notice;
+  const warning = r.wrong >= defaults.wrongWaySeconds ? "WRONG WAY" : r.notice;
   return (
     <>
       <div className="timing">
@@ -76,7 +118,7 @@ export function RaceHUD() {
 }
 
 export function Results() {
-  const { elapsed, laps, previous, saved } = useRace();
+  const { course: rules, elapsed, laps, previous, saved } = useRace();
   const fast = Math.min(...laps),
     diff = previous ? elapsed - previous.total : 0;
   return (
@@ -116,5 +158,23 @@ export function Results() {
         </div>
       </div>
     </div>
+  );
+}
+
+export function Attribution() {
+  return (
+    <span>
+      <a
+        target="_blank"
+        rel="noreferrer"
+        href="https://www.openstreetmap.org/copyright"
+      >
+        &copy; OpenStreetMap contributors
+      </a>{" "}
+      /{" "}
+      <a target="_blank" rel="noreferrer" href="/geo/index.html">
+        ODbL data
+      </a>
+    </span>
   );
 }
