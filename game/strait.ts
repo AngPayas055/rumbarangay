@@ -1,3 +1,4 @@
+import { hospital, nearCampus } from "./hospital";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
 import earcut from "earcut";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -281,6 +282,7 @@ export function strait(scene: Scene, make: Part) {
     box(i % 2 ? gold : "ff6a31", 0.66, 1, 1.1, side(f, i, 8), f.yaw);
   for (const list of parts.values())
     Mesh.MergeMeshes(list, true, true)?.freezeWorldMatrix();
+  hospital(scene);
   // Deterministic props clipped to the OSM land polygons and kept out of the course.
   let seed = 83;
   function random() {
@@ -344,11 +346,14 @@ export function strait(scene: Scene, make: Part) {
         7,
       );
       m.rotation.z = 0.22;
+      if (nearCampus(x, z, true)) m.dispose();
     } else if (dist > 24 && dist < 140 && i % 5 === 0) {
+      if (nearCampus(x, z)) continue;
       prop("ffd495", x, 3, z, 10, 6, 8);
       prop("c54f35", x, 6, z, 12, 1, 10);
     } else if (dist > 16 && dist < 280) {
       const h = 6 + random() * 6;
+      if (nearCampus(x, z)) continue;
       prop("976033", x, h / 2, z, 0.68, h, 0.68, 6);
       for (let j = 0; j < 6; j++) {
         const a = (j * Math.PI) / 3;

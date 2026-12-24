@@ -143,6 +143,8 @@ const land = [
 ];
 const data = {
   license,
+  // Location only. Buildings and signs are original scenery.
+  hospital: mean(line(245231992).slice(0,-1)),
   settings,
   land,
   spine,

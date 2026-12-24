@@ -229,6 +229,12 @@ export function Menu() {
           </p>
         )}
         <details>
+          <summary>About Rumbarangay</summary>
+          Rumbarangay contains fictionalized representations of real Philippine
+          locations. The game is not affiliated with or endorsed by any
+          institution depicted or referenced.
+        </details>
+        <details>
           <summary>Install Rumbarangay</summary>Open your browser menu and
           choose Install app or Add to Home Screen. On iPhone or iPad, use the
           Safari Share menu and choose Add to Home Screen.
