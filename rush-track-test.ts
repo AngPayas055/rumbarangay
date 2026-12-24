@@ -11,7 +11,8 @@ import geo from "./public/geo/juanico.json";
 const { points, grid, gates } = rush;
 const n = geo.spine.length - 1;
 for (let i = 0; i < points.length; i++) {
-  const a = points[i], b = points[(i + 1) % points.length];
+  const a = points[i],
+    b = points[(i + 1) % points.length];
   if (a.y === b.y) continue;
   const sample = (t: number) =>
     nearest(a.x + t * (b.x - a.x), a.z + t * (b.z - a.z), points);
@@ -20,14 +21,50 @@ for (let i = 0; i < points.length; i++) {
   assert(Math.abs(mid.y - (a.y! + b.y!) / 2) < 1e-8);
   assert(Math.abs(sample(0.999999).slope - sample(1).slope) < 1e-6);
 }
-assert(rush.length > 1500 && rush.length < 2000);
+assert.equal(rush.laps, 1);
+assert.equal(practice.laps, 3);
+assert.equal(rush.progress(grid, 0, 0), 0);
+const recovery = new Race(rush),
+  driver = spawn();
+recovery.loaded();
+recovery.select("trial", driver, 0);
+recovery.advance(5000);
+function pass(line: typeof grid) {
+  const dx = Math.sin(line.yaw),
+    dz = Math.cos(line.yaw);
+  Object.assign(driver, { x: line.x + dx, z: line.z + dz });
+  recovery.move({ x: line.x - dx, z: line.z - dz }, driver, recovery.elapsed);
+}
+pass(gates[1]);
+assert.equal(recovery.next, 0);
+for (const [i, gate] of gates.entries()) {
+  pass(rush.finish);
+  assert.equal(recovery.phase, "racing");
+  pass(gate);
+  assert.equal(recovery.next, i + 1);
+  recovery.recover(driver);
+  assert.equal(driver.x, gate.x);
+  assert.equal(driver.z, gate.z);
+  assert.equal(driver.path, gate.yaw);
+  assert.equal(recovery.elapsed, 2000);
+  assert.equal(
+    rush.progress(driver, 0, i + 1),
+    Math.floor((100 * (i + 1)) / (gates.length + 1)),
+  );
+}
+pass(rush.finish);
+assert.equal(recovery.phase, "finished");
+assert.equal(rush.progress(driver, 1, 0), 100);
+assert(rush.length > 10000 && rush.length < 15000);
 assert(geo.bridgeLength > 500 && geo.bridgeLength < 700);
 for (let i = 0; i < n; i++) {
   const a = points[i],
     b = points[geo.mid + n - i];
   assert(Math.hypot(a.x - b.x, a.z - b.z) > 2 * rush.wall);
   assert(Math.abs(a.y! - b.y!) < 0.001);
-  for (const g of gates.slice(7, 10))
+  for (const g of gates.filter(
+    (g) => g.x > -350 && g.x < 180 && Math.cos(g.yaw) < 0,
+  ))
     assert.equal(crossing(g, points[i + 1], a, rush.wall), null);
 }
 for (const sign of [-1, 1]) {
@@ -63,7 +100,7 @@ assert.equal(k.x, grid.x);
 let maxError = 0,
   top = 0;
 // Offline driving regression. Feed steering, gas, brake and boost through the real fixed-step controller.
-for (let tick = 1; tick <= 120 * 300 && r.phase !== "finished"; tick++) {
+for (let tick = 1; tick <= 120 * 400 && r.phase !== "finished"; tick++) {
   const a = { x: k.x, z: k.z },
     loc = nearest(k.x, k.z, points);
   maxError = Math.max(loc.distance, maxError);
@@ -108,7 +145,8 @@ console.log(
   r.next,
 );
 assert.equal(r.phase, "finished");
-assert.equal(r.laps.length, 3);
+assert.equal(r.laps.length, 1);
+assert(r.elapsed >= 240000 && r.elapsed <= 360000);
 assert(top > cfg.max);
 // Both directions can sustain the full boost on the shared straight.
 for (const start of [65, geo.mid + n - 112]) {

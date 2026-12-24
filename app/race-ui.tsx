@@ -34,7 +34,8 @@ export function ModeSelection() {
               </svg>
               <div>
                 <small>
-                  0{i + 1} / {(t.length / 1000).toFixed(2)} KM / {t.laps} LAPS
+                  0{i + 1} / {(t.length / 1000).toFixed(2)} KM / {t.laps} LAP
+                  {t.laps === 1 ? "" : "S"}
                 </small>
                 {t.name}
                 <p>{t.difficulty}</p>
@@ -55,7 +56,10 @@ export function ModeSelection() {
             onClick={() => choose("trial", rules)}
           >
             <small>02 / SOLO</small>Time Trial <span>&#8599;</span>
-            <p>{rules.laps} laps &nbsp; / &nbsp; Beat your best</p>
+            <p>
+              {rules.laps} lap{rules.laps === 1 ? "" : "s"} &nbsp; / &nbsp; Beat
+              your best
+            </p>
           </button>
         </div>
         <div className="credit">
@@ -64,8 +68,8 @@ export function ModeSelection() {
         </div>
         {best && (
           <p>
-            LOCAL BEST &nbsp; {time(best.total)} &nbsp; / &nbsp; LAP{" "}
-            {time(best.lap)}
+            LOCAL BEST &nbsp; {time(best.total)}
+            {rules.laps > 1 && <> &nbsp; / &nbsp; LAP {time(best.lap)}</>}
           </p>
         )}
       </div>
@@ -98,13 +102,28 @@ export function RaceHUD() {
           </span>
         </div>
         <div>
-          Lap <time>{time(current)}</time>
+          {rules.laps === 1 ? (
+            <>
+              Progress <time>{r.progress}%</time>
+            </>
+          ) : (
+            <>
+              Lap <time>{time(current)}</time>
+            </>
+          )}
         </div>
         <div>
           Total <time>{time(r.elapsed)}</time>
         </div>
         <div>
-          Best <time>{time(Math.min(...r.laps))}</time>
+          Best{" "}
+          <time>
+            {time(
+              rules.laps === 1
+                ? (r.previous?.total ?? Infinity)
+                : Math.min(...r.laps),
+            )}
+          </time>
         </div>
       </div>
       {countdown && (
@@ -125,20 +144,23 @@ export function Results() {
     <div className="race-panel">
       <div className="results">
         <small>
-          {rules.name} &nbsp; / &nbsp; {rules.laps} LAPS
+          {rules.name} &nbsp; / &nbsp; {rules.laps} LAP
+          {rules.laps === 1 ? "" : "S"}
         </small>
         <h1>
           {!previous || diff < 0 ? "NEW PERSONAL BEST" : "TRIAL COMPLETE"}
         </h1>
         <div className="finish-time">{time(elapsed)}</div>
-        <div className="splits">
-          {laps.map((lap, i) => (
-            <div key={i} className={lap === fast ? "fast" : ""}>
-              Lap {i + 1} {lap === fast && " / Fastest"}
-              <time>{time(lap)}</time>
-            </div>
-          ))}
-        </div>
+        {rules.laps > 1 && (
+          <div className="splits">
+            {laps.map((lap, i) => (
+              <div key={i} className={lap === fast ? "fast" : ""}>
+                Lap {i + 1} {lap === fast && " / Fastest"}
+                <time>{time(lap)}</time>
+              </div>
+            ))}
+          </div>
+        )}
         {previous && (
           <p>
             Previous best {time(previous.total)} &nbsp;{" "}
@@ -148,8 +170,9 @@ export function Results() {
           </p>
         )}
         <p>
-          Personal best lap {time(Math.min(fast, previous?.lap ?? Infinity))}{" "}
-          &nbsp; / &nbsp; {saved ? "Local record" : "Storage unavailable"}
+          Personal best{rules.laps > 1 ? " lap" : ""}{" "}
+          {time(Math.min(fast, previous?.lap ?? Infinity))} &nbsp; / &nbsp;{" "}
+          {saved ? "Local record" : "Storage unavailable"}
         </p>
         <div className="end-actions">
           <button onClick={() => choose("trial")}>Race Again</button>

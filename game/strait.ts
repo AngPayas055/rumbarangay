@@ -54,7 +54,8 @@ export function strait(scene: Scene, make: Part) {
   // Batch contiguous sections by material so the frustum can discard distant spans.
   const groups = new Map<string, { positions: number[]; indices: number[] }>();
   function quad(color: string, a: XYZ, b: XYZ, c: XYZ, d: XYZ) {
-    const key = color + ":" + Math.floor(a.z / 220);
+    const key =
+      color + ":" + Math.floor(a.x / 320) + ":" + Math.floor(a.z / 320);
     let g = groups.get(key);
     if (!g) {
       g = { positions: [], indices: [] };
@@ -82,7 +83,7 @@ export function strait(scene: Scene, make: Part) {
     sample.dispose();
     m.freezeWorldMatrix();
   }
-  make("159eaf", 3000, 0.2, 3000, 0, -3.2, 0);
+  make("159eaf", 6000, 0.2, 4000, 0, -3.2, 0);
   for (const [i, ring] of geo.land.entries()) {
     surface(
       "shore",
@@ -119,7 +120,7 @@ export function strait(scene: Scene, make: Part) {
   }
   route.forEach((p, i) => {
     const q = route[(i + 1) % route.length];
-    const turn =
+    const island =
       (i >= spine.length - 1 && i < mid) || i >= mid + spine.length - 1;
     function band(color: string, r: number, w: number, h: number) {
       quad(
@@ -130,7 +131,21 @@ export function strait(scene: Scene, make: Part) {
         side(p, r + w / 2, h),
       );
     }
-    if (turn) band(asphalt, 0, 2 * wall + 0.6, 0);
+    if (island) {
+      band(asphalt, 0, 2 * wall + 0.6, 0);
+      // Grassy slopes carry the raised rural roads down to ground level.
+      for (const sign of [-1, 1]) {
+        const foot = (v: Frame) =>
+          side(v, sign * (wall + 2 + v.y * 0.6), -v.y - 0.12);
+        quad(
+          "66af53",
+          side(p, sign * (wall + 0.3)),
+          side(q, sign * (wall + 0.3)),
+          foot(q),
+          foot(p),
+        );
+      }
+    }
     if ([0, mid, spine.length - 1, mid + spine.length - 1].includes(i)) {
       const edge =
         spine[i === 0 || i === mid + spine.length - 1 ? 0 : spine.length - 1];
@@ -149,7 +164,7 @@ export function strait(scene: Scene, make: Part) {
       const r = s * wall;
       band(s < 0 ? gold : cream, s * (wall - 1.25), 0.2, 0.04);
       band(
-        turn ? (i % 2 ? "ef523b" : cream) : "6d7788",
+        island ? (i % 2 ? "ef523b" : cream) : "6d7788",
         s * (wall - 0.54),
         1,
         0.024,
@@ -165,7 +180,7 @@ export function strait(scene: Scene, make: Part) {
           side(p, edge, 1),
         );
       band(cream, r, 0.56, 1);
-      if (s > 0 && !turn) {
+      if (s > 0 && !island) {
         quad(
           steel,
           side(p, r, 1.35),
@@ -250,20 +265,23 @@ export function strait(scene: Scene, make: Part) {
         p.yaw,
       );
   });
-  // Repeated chevrons face the driver at each turnback.
-  for (const i of [spine.length - 1, mid + spine.length - 1]) {
-    for (let j = 2; j < 23; j += 4) {
-      const p = route[(i + j) % route.length];
-      box("142841", 0.3, 2.4, 3.6, side(p, wall, 2.3), p.yaw);
-      for (const sign of [-1, 1])
-        beam(
-          side(p, wall - 0.22, 2.3, 0.9),
-          side(p, wall - 0.22, 2.3 + sign * 0.84, -0.85),
-          0.4,
-          gold,
-        );
-    }
-  }
+  // Mark the outside of technical bends, facing approaching traffic.
+  route.forEach((p, i) => {
+    if (i % 5) return;
+    const ahead = route[(i + 6) % route.length];
+    const delta = ahead.yaw - p.yaw;
+    const angle = Math.atan2(Math.sin(delta), Math.cos(delta));
+    if (Math.abs(angle) < 0.32) return;
+    const r = -Math.sign(angle) * wall;
+    box("142841", 3.6, 2.4, 0.3, side(p, r, 2.3), p.yaw);
+    for (const sign of [-1, 1])
+      beam(
+        side(p, r + Math.sign(angle) * 0.85, 2.3, -0.25),
+        side(p, r - Math.sign(angle) * 0.85, 2.3 + sign * 0.84, -0.25),
+        0.38,
+        gold,
+      );
+  });
   const f = geo.finish;
   for (let j = 0; j < 18; j++)
     for (let i = 0; i < 2; i++)
@@ -366,6 +384,51 @@ export function strait(scene: Scene, make: Part) {
           0.45,
           4,
         ).rotation.set(0.35, a, 0);
+      }
+    }
+  }
+  // Alternate settled stretches with palm groves and open hill views.
+  for (let i = 0; i < route.length; i += 6) {
+    if (i < spine.length || (i >= mid && i < mid + spine.length)) continue;
+    const p = route[i];
+    const town = Math.floor(i / 120) % 3 === 0 && p.y < 3;
+    for (const sign of [-1, 1]) {
+      const { x, z } = side(p, sign * (27 + random() * 24));
+      if (
+        !inside({ x, z }, geo.land[i < mid ? 1 : 0]) ||
+        nearCampus(x, z) ||
+        nearest(x, z, points).distance < 23
+      )
+        continue;
+      if (town) {
+        const h = 5 + Math.floor(random() * 3) * 3;
+        prop(i % 4 ? "ffd495" : "fff5da", x, h / 2, z, 12, h, 10).rotation.y =
+          p.yaw;
+        prop(i % 4 ? "c54f35" : "168586", x, h + 0.5, z, 14, 1, 12).rotation.y =
+          p.yaw;
+      } else if (random() < 0.68) {
+        const h = 8 + random() * 8;
+        prop("976033", x, h / 2, z, 0.8, h, 0.8, 6);
+        for (let j = 0; j < 5; j++) {
+          const a = j * Math.PI * 0.4;
+          prop(
+            j % 2 ? "329842" : "167a54",
+            x + 2 * Math.sin(a),
+            h,
+            z + 2 * Math.cos(a),
+            2,
+            0.55,
+            5,
+          ).rotation.set(0.35, a, 0);
+        }
+      } else if (i % 18 === 0) {
+        const hill = side(p, sign * 135);
+        if (
+          inside(hill, geo.land[i < mid ? 1 : 0]) &&
+          nearest(hill.x, hill.z, points).distance > 90 &&
+          !nearCampus(hill.x, hill.z, true)
+        )
+          prop("308368", hill.x, -8, hill.z, 130, 80 + random() * 90, 120);
       }
     }
   }

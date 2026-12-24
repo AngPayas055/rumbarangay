@@ -89,16 +89,117 @@ const spine = axis.map((p, i) => ({
 }));
 const out = spine.map((p) => shift(p, p.yaw, p.offset));
 const back = spine.map((p) => shift(p, p.yaw, -p.offset)).reverse();
-const bend = (p, start) =>
-  Array.from({ length: 23 }, (_, i) =>
-    shift(p, p.yaw + start - (Math.PI * (i + 1)) / 24, turnRadius),
-  );
-const points = [
-  ...out,
-  ...bend(spine[n], 0),
-  ...back,
-  ...bend(spine[0], Math.PI),
-];
+// Island roads use rounded control polygons. Keep both ends tangent to the
+// surveyed approaches and resample by distance for consistent steering.
+function island(start, finish, heading, controls, hills) {
+  const knots = [
+    start,
+    sidePoint(start, 105),
+    ...controls.map(([x, z]) => ({ x, z })),
+    sidePoint(finish, 105),
+    finish,
+  ];
+  function sidePoint(p, d) {
+    return { x: p.x + d * Math.sin(heading), z: p.z + d * Math.cos(heading) };
+  }
+  const mix = (a, b, t) => ({
+    x: a.x + (b.x - a.x) * t,
+    z: a.z + (b.z - a.z) * t,
+  });
+  const path = [start];
+  for (let i = 1; i < knots.length - 1; i++) {
+    const a = knots[i - 1],
+      b = knots[i],
+      c = knots[i + 1];
+    const trim = Math.min(180, 0.46 * distance(a, b), 0.46 * distance(b, c));
+    const from = mix(b, a, trim / distance(a, b)),
+      to = mix(b, c, trim / distance(b, c));
+    for (let j = 0; j <= 100; j++) {
+      const t = j / 100;
+      path.push(mix(mix(from, b, t), mix(b, to, t), t));
+    }
+  }
+  path.push(finish);
+  const len = length(path),
+    count = Math.ceil(len / spacing);
+  let index = 0,
+    base = 0;
+  return Array.from({ length: count - 1 }, (_, i) => {
+    const d = ((i + 1) * len) / count;
+    while (base + distance(path[index], path[index + 1]) < d) {
+      base += distance(path[index], path[index + 1]);
+      index++;
+    }
+    const a = path[index],
+      b = path[index + 1];
+    const y = hills.reduce(
+      (sum, [center, width, rise]) =>
+        sum + rise * smooth(1 - Math.abs(d / len - center) / width),
+      0,
+    );
+    return { ...mix(a, b, (d - base) / distance(a, b)), y };
+  });
+}
+const samarRoad = island(
+  out[n],
+  back[0],
+  spine[n].yaw,
+  [
+    [520, 390],
+    [780, 120],
+    [720, -120],
+    [445, -210],
+    [510, -390],
+    [1080, -480],
+    [1320, -210],
+    [1160, 40],
+    [1430, 320],
+    [1610, 280],
+    [1720, 670],
+    [1450, 890],
+    [1210, 810],
+    [900, 1040],
+    [500, 960],
+    [355, 745],
+    [220, 590],
+  ],
+  [
+    [0.16, 0.13, 14],
+    [0.48, 0.17, 22],
+    [0.86, 0.11, 16],
+  ],
+);
+const leyteRoad = island(
+  back[n],
+  out[0],
+  spine[0].yaw + Math.PI,
+  [
+    [-640, -180],
+    [-420, 40],
+    [-350, 315],
+    [-590, 650],
+    [-910, 715],
+    [-1250, 540],
+    [-1510, 740],
+    [-1660, 540],
+    [-1700, 90],
+    [-1510, 40],
+    [-1390, 205],
+    [-1180, 110],
+    [-1190, -200],
+    [-1500, -450],
+    [-1420, -770],
+    [-710, -770],
+    [-600, -590],
+  ],
+  [
+    [0.14, 0.12, 17],
+    [0.4, 0.15, 24],
+    [0.67, 0.1, 12],
+  ],
+);
+const mid = out.length + samarRoad.length;
+const points = [...out, ...samarRoad, ...back, ...leyteRoad];
 const pose = (i) => ({
   ...points[i],
   yaw: yaw(
@@ -107,24 +208,25 @@ const pose = (i) => ({
   ),
 });
 const idx = (d) => Math.round((d * n) / total);
-const mid = n + 24;
 const b = idx(begin),
   e = idx(end);
-const gates = [
-  b,
-  b + 24,
-  idx(begin + bridge * 0.57),
-  e - 12,
-  n,
-  n + 12,
-  mid,
-  mid + n - e + 22,
-  mid + n - idx(begin + bridge * 0.52),
-  mid + n - b,
-  mid + n - 12,
-  mid + n + 12,
-  0,
-].map(pose);
+// Put the grid on the long Leyte straight, leaving room to accelerate.
+const finishIndex = points.findIndex(
+  (p, i) => i > mid + n && p.x > -1190 && p.z < -769,
+);
+if (finishIndex < 5) throw Error("Missing Leyte grid");
+const lap = length([...points, points[0]]);
+const gates = [];
+let traveled = 0;
+const sectors = Math.ceil(lap / 145);
+for (let j = 1; j < points.length; j++) {
+  const i = (finishIndex + j) % points.length;
+  traveled += distance(
+    points[(i + points.length - 1) % points.length],
+    points[i],
+  );
+  if (traveled >= (lap * (gates.length + 1)) / sectors) gates.push(pose(i));
+}
 const west = line(126308583, 1560435071, 1560426002, 1560421448, 1551959339);
 const east = line(
   906016746,
@@ -137,14 +239,14 @@ const east = line(
   61015155,
 );
 const land = [
-  [...west, { x: -1200, z: west.at(-1).z }, { x: -1200, z: west[0].z }],
-  [...east, { x: 1200, z: east.at(-1).z }, { x: 1200, z: east[0].z }],
+  [...west, { x: -2600, z: west.at(-1).z }, { x: -2600, z: west[0].z }],
+  [...east, { x: 2600, z: east.at(-1).z }, { x: 2600, z: east[0].z }],
   ...[68954124, 68954125, 68954129, 68954208].map((id) => line(id)),
 ];
 const data = {
   license,
   // Location only. Buildings and signs are original scenery.
-  hospital: mean(line(245231992).slice(0,-1)),
+  hospital: mean(line(245231992).slice(0, -1)),
   settings,
   land,
   spine,
@@ -152,11 +254,8 @@ const data = {
   end,
   points,
   gates,
-  grid: {
-    ...pose(idx(begin - 55)),
-    yaw: yaw(points[idx(begin - 55)], points[idx(begin + 196)]),
-  },
-  finish: pose(idx(begin - 35)),
+  grid: pose(finishIndex - 5),
+  finish: pose(finishIndex),
   mid,
   bridgeLength: length(spine.slice(b, e + 1)),
   length: length([...points, points[0]]),

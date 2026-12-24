@@ -4,13 +4,15 @@ import { Race, type Mode } from "./race";
 import { readBest, saveBest, type Best } from "./records";
 import { clearInput, useHud } from "./input";
 import type { Kart } from "./state";
-function snapshot(r: Race, previous: Best | null, saved: boolean) {
+function snapshot(r: Race, previous: Best | null, saved: boolean, k?: Kart) {
   return {
     course: r.course,
     phase: r.phase,
     mode: r.mode,
     laps: r.laps,
     next: r.next,
+    progress:
+      k && r.mode === "trial" ? r.course.progress(k, r.laps.length, r.next) : 0,
     elapsed: r.elapsed,
     remaining: r.remaining,
     wrong: r.wrong,
@@ -29,7 +31,7 @@ export function session(k: Kart) {
   let previous = readBest(race.course),
     saved = true;
   function publish() {
-    useRace.setState(snapshot(race, previous, saved));
+    useRace.setState(snapshot(race, previous, saved, k));
   }
   publish();
   select = (mode, course) => {

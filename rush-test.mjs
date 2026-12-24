@@ -32,7 +32,8 @@ try {
     await shot("start");
     await expect(p.locator(".minimap")).toBeVisible();
     if (mobile) {
-      await expect(p.locator(".minimap circle")).toHaveCount(13);
+      await expect(p.locator(".minimap circle")).toHaveCount(1);
+      await expect(p.locator(".timing")).toContainText("LAP 1/1");
       await expect(p.locator(".lights")).toHaveText("GO!");
       await click("Enter fullscreen");
       await click("Exit fullscreen");
@@ -51,7 +52,8 @@ try {
     await p.waitForTimeout(1900);
     await shot("road");
     await expect(p.locator("section b")).toHaveText("166");
-    if (mobile) await expect(p.locator(".timing")).toContainText("GATE 3/13");
+    if (mobile)
+      await expect(p.locator(".timing")).toContainText(/Progress\s*[1-9]\d*%/i);
     if (mobile)
       await c.send("Input.dispatchTouchEvent", {
         type: "touchEnd",

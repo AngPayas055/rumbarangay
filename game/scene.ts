@@ -26,5 +26,8 @@ export function world(engine: Engine, course = practice) {
     scene.fogEnd = 500;
     strait(scene, make);
   } else scenery(make);
-  return { scene, draw: vehicle(make), camera: chase() };
+  const camera = chase();
+  if (course.environment === "strait" && scene.activeCamera)
+    scene.activeCamera.maxZ = 550;
+  return { scene, draw: vehicle(make), camera };
 }

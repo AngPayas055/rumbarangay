@@ -32,17 +32,7 @@ const Outline = memo(function Outline() {
         fill="none"
         strokeWidth={bridge ? 2.6 : 6}
       />
-      {bridge && (
-        <path
-          d={map.path
-            .split("L")
-            .slice(0, course.points.length / 2)
-            .join("L")}
-          stroke="#47e4db"
-          strokeWidth="2.6"
-          fill="none"
-        />
-      )}
+
       {!bridge && map.direction && (
         <path
           transform={map.transform(map.direction)}
@@ -74,16 +64,18 @@ const Outline = memo(function Outline() {
           ),
       )}
       {bridge &&
-        [course.gates[1], course.gates[8]].map((p, i) => (
-          <path
-            key={i}
-            transform={map.transform(p)}
-            d="M-3 3L0 -3L3 3"
-            stroke="#ffdc36"
-            strokeWidth={2}
-            fill="none"
-          />
-        ))}
+        [0.18, 0.68]
+          .map((t) => course.gates[Math.floor(t * course.gates.length)])
+          .map((p, i) => (
+            <path
+              key={i}
+              transform={map.transform(p)}
+              d="M-3 3L0 -3L3 3"
+              stroke="#ffdc36"
+              strokeWidth={2}
+              fill="none"
+            />
+          ))}
     </g>
   );
 });
@@ -100,6 +92,7 @@ function RaceGates() {
   return (
     <>
       {gates.map((gate, i) => {
+        if (environment === "strait" && next !== i) return null;
         const { x, y } = map.project(gate);
         return (
           <circle

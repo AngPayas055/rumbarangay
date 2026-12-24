@@ -1,5 +1,5 @@
 import geo from "../public/geo/juanico.json";
-import { track, startLine } from "./track";
+import { track, startLine, nearest } from "./track";
 import { rules, gates } from "./gates";
 import { spawn } from "./state";
 import { cfg } from "./config";
@@ -20,12 +20,41 @@ type Definition = {
   environment: "circuit" | "strait";
 };
 function define(d: Definition) {
+  const offsets: number[] = [];
   const length = d.points.reduce((sum, p, i) => {
+    offsets.push(sum);
     const q = d.points[(i + 1) % d.points.length];
     return sum + Math.hypot(q.x - p.x, q.z - p.z);
   }, 0);
+  function position(p: { x: number; z: number }) {
+    const { index, fraction } = nearest(p.x, p.z, d.points);
+    return (
+      offsets[index] +
+      fraction * ((offsets[index + 1] ?? length) - offsets[index])
+    );
+  }
+  const origin = position(d.finish);
+  const along = (p: { x: number; z: number }) =>
+    (position(p) - origin + length) % length;
+  const bounds = [0, ...d.gates.map(along), length];
+  function progress(
+    p: { x: number; z: number },
+    completed: number,
+    next: number,
+  ) {
+    if (completed >= d.laps) return 100;
+    const distance = along(p);
+    const low = bounds[next],
+      high = bounds[next + 1];
+    // Grid behind the line and wrong-way travel cannot bypass ordered gates.
+    const current = distance >= low && distance <= high ? distance : low;
+    return Math.min(
+      99,
+      Math.floor((100 * (completed + current / length)) / d.laps),
+    );
+  }
   const map = projectCourse({ points: d.points, closed: true });
-  return { ...d, length, map, preview: map.path, recovery: d.gates };
+  return { ...d, length, progress, map, preview: map.path, recovery: d.gates };
 }
 export type Track = ReturnType<typeof define>;
 export const practice = define({
@@ -46,10 +75,10 @@ export const practice = define({
 export const rush = define({
   trackId: "san-juanico-rush",
   name: "San Juanico Rush",
-  description: "Leyte to Samar and back",
+  description: "Leyte to Samar and back / 4-6 min",
   difficulty: "Beginner / Intermediate",
-  trackVersion: 1,
-  laps: 3,
+  trackVersion: 2,
+  laps: 1,
   grid: geo.grid,
   finish: geo.finish,
   points: geo.points,
