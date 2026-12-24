@@ -6,15 +6,21 @@ import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { hospital as site } from "../public/geo/juanico.json";
+import { hospital as anchor } from "../public/geo/juanico.json";
+
+// Set the forecourt back from the curved Leyte approach. Keep the original
+// roadside wayfinding sign between the two approaches.
+const site = { x: anchor.x + 16, z: anchor.z - 16 };
+const boardX = anchor.x - 7 - site.x;
+const boardZ = anchor.z + 99 - site.z;
 
 // Keep vegetation out of the forecourt and leave a sightline from the turn.
 export function nearCampus(x: number, z: number, hill = false) {
   const pad = hill ? 70 : 0;
   return (
-    Math.abs(x - site.x - 5) < 55 + pad &&
+    Math.abs(x - site.x + 4) < 64 + pad &&
     z > site.z - 36 - pad &&
-    z < site.z + 128 + pad
+    z < site.z + 145 + pad
   );
 }
 
@@ -111,11 +117,15 @@ export function hospital(scene: Scene) {
   block(teal, 0, 5.4, 19, 24, 1, 13);
   block(gold, 0, 5.9, 19, 24.4, 0.32, 13.4);
   block(stone, 0, 0.24, 17, 24, 0.48, 8);
+  // West-facing emergency wing visible on the outbound bend.
+  block(teal, -39.3, 13, 2, 0.7, 10, 10);
+  block(white, -39.8, 13, 2, 0.4, 7, 2);
+  block(white, -39.8, 13, 2, 0.4, 2, 7);
   batch("Cabalawan Medical Center", 400);
 
   block(stone, 0, 0, 12, 87, 0.12, 66);
   block("526875", 0, 0.09, 32, 82, 0.08, 22);
-  block("526875", 0, 0.09, 61, 11, 0.08, 36);
+  block("526875", 0, 0.09, 59, 11, 0.08, 32);
   for (const s of [-1, 1]) {
     for (let i = 0; i <= 9; i++)
       block(white, s * (8 + i * 3.4), 0.16, 38, 0.16, 0.04, 6);
@@ -169,13 +179,13 @@ export function hospital(scene: Scene) {
   for (const s of [-1, 1])
     block(
       glass,
-      -7 + s * 2 * Math.cos(0.68),
+      boardX + s * 2 * Math.cos(0.68),
       2.5,
-      99 - s * 2 * Math.sin(0.68),
+      boardZ - s * 2 * Math.sin(0.68),
       0.33,
       5,
       0.33,
     );
   batch("Sign supports", 230);
-  sign(-7, 5.6, 99, 12, 0.68);
+  sign(boardX, 5.6, boardZ, 12, 0.68);
 }
