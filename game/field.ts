@@ -37,6 +37,8 @@ function entrant(
     slot,
     driver,
     done: false,
+    dnf: false,
+    wasAhead: false,
     prior: { x: kart.x, z: kart.z },
     reset: false,
   };
@@ -81,6 +83,35 @@ export class Field {
   readonly racers: Racer[];
   readonly bots: Racer[];
   clock = 0;
+  private sampleIn = 0;
+  // Compare each opponent at the player's last validated gate.
+  leaderGap() {
+    const i = this.race.splits.length - 1;
+    if (i < 0) return null;
+    const stamp = this.race.splits[i];
+    const first = Math.min(
+      stamp,
+      ...this.bots.map((b) => b.race.splits[i] ?? Infinity),
+    );
+    return first < stamp ? stamp - first : null;
+  }
+  private passes() {
+    const player = this.racers[0];
+    const course = this.race.course;
+    const here = player.done
+      ? course.length
+      : course.validated(player.kart, this.race.next);
+    for (const b of this.bots) {
+      if (b.done) continue;
+      const lead = here - course.validated(b.kart, b.race.next);
+      // Require a clear change of order to avoid counting side-by-side jitter.
+      if (lead < -1.5) b.wasAhead = true;
+      if ((lead > 1.5 || player.done) && b.wasAhead) {
+        if (!player.reset && player.kart.speed > 0) this.race.stats.overtakes++;
+        b.wasAhead = false;
+      }
+    }
+  }
   private road: ReturnType<typeof navigation>;
   constructor(
     public race: Race,
@@ -101,22 +132,40 @@ export class Field {
         seat = i < slot ? i : i + 1;
       ai.loaded();
       ai.select("quick", kart, 0);
-      return entrant(
+      const bot = entrant(
         kart,
         ai,
         seat,
         new Driver(seat, difficulty, config.hz),
         i,
       );
+      bot.wasAhead = seat < slot;
+      return bot;
     });
     this.racers = [player, ...this.bots];
   }
   tick(endMs: number, controls: Input) {
     if (this.race.phase !== "racing" && this.race.phase !== "finished") return;
+    const racing = this.race.phase === "racing";
     this.clock = endMs;
     for (const r of this.racers) {
       if (r.done) continue;
       const { kart: k, driver, race } = r;
+      if (
+        driver &&
+        !racing &&
+        endMs -
+          Math.max(
+            this.race.elapsed,
+            race.splits[race.splits.length - 1] ?? 0,
+          ) >
+          60000
+      ) {
+        // Only retire stalled opponents after the player finishes. Each
+        // validated checkpoint renews the window for a moving racer.
+        r.done = r.dnf = true;
+        continue;
+      }
       if (driver) {
         race.phase = "racing";
         race.elapsed = endMs;
@@ -150,10 +199,14 @@ export class Field {
       race.move(a.prior, k, endMs);
       a.done = race.phase === "finished";
     }
+    if (racing && (--this.sampleIn <= 0 || this.racers[0].done)) {
+      this.passes();
+      this.sampleIn = Math.round(0.1 / cfg.dt);
+    }
   }
   standings() {
     return this.racers
-      .map(({ id, name, color, kart, race, slot, done }) => ({
+      .map(({ id, name, color, kart, race, slot, done, dnf }) => ({
         id,
         name,
         color,
@@ -161,15 +214,18 @@ export class Field {
         x: kart.x,
         z: kart.z,
         yaw: kart.yaw,
-        finish: done ? race.elapsed : null,
-        distance: done
-          ? 0
-          : race.laps.length * race.course.length +
-            race.course.validated(kart, race.next),
-        gate: done ? 0 : race.next,
+        dnf,
+        finish: done && !dnf ? race.elapsed : null,
+        distance:
+          done && !dnf
+            ? 0
+            : race.laps.length * race.course.length +
+              race.course.validated(kart, race.next),
+        gate: done && !dnf ? 0 : race.next,
       }))
       .sort(
         (a, b) =>
+          Number(a.dnf) - Number(b.dnf) ||
           (a.finish ?? Infinity) - (b.finish ?? Infinity) ||
           b.gate - a.gate ||
           Math.round(b.distance * 100) - Math.round(a.distance * 100) ||

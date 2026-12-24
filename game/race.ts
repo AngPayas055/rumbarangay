@@ -12,7 +12,16 @@ type Phase =
   | "finished";
 export type Mode = "practice" | "trial" | "quick";
 export class Race {
-  constructor(public course = practice) {}
+  // Optional fixed-step output for a future replay recorder. No pose history
+  // is retained by the timing system or written to local storage.
+  constructor(
+    public course = practice,
+    private readonly recordPose?: (
+      ms: number,
+      pose: Readonly<Kart>,
+      recovery: boolean,
+    ) => void,
+  ) {}
   phase: Phase = "loading";
   mode: Mode | null = null;
   private resumePhase: Phase = "ready";
@@ -21,6 +30,25 @@ export class Race {
   elapsed = 0;
   remaining = 0;
   laps: number[] = [];
+  // Absolute race-clock samples in lap and gate order, independent of rendering.
+  splits: number[] = [];
+  stats = {
+    topKmh: 0,
+    meters: 0,
+    driftMeters: 0,
+    nitroSeconds: 0,
+    overtakes: 0,
+  };
+  get summary() {
+    return {
+      ...this.stats,
+      averageKmh: this.elapsed ? (3600 * this.stats.meters) / this.elapsed : 0,
+    };
+  }
+  splitDelta(reference?: number[]) {
+    const i = this.splits.length - 1;
+    return reference?.[i] === undefined ? null : this.splits[i] - reference[i];
+  }
   next = 0;
   wrong = 0;
   notice = "";
@@ -36,7 +64,7 @@ export class Race {
   }
   select(mode: Mode | null, k: Kart, now: number) {
     if (!["selection", "paused", "finished"].includes(this.phase)) return false;
-    Object.assign(this, new Race(this.course));
+    Object.assign(this, new Race(this.course, this.recordPose));
     Object.assign(k, spawn(), this.course.grid, { path: this.course.grid.yaw });
     this.mode = mode;
     if (!mode) {
@@ -95,17 +123,31 @@ export class Race {
       fuel,
     });
     this.wrong = 0;
+    this.recordPose?.(this.elapsed, k, true);
     this.notice = "Recovered. Time continues.";
     this.until = this.elapsed + 1700;
   }
   move(a: Pick<Kart, "x" | "z">, k: Kart, endMs: number) {
     if (this.mode === "practice" || this.phase !== "racing") return;
+    // Recovery bypasses move. Cap travel at powered wheel speed to exclude
+    // contact displacement, and count only actual sideslip as drifting.
+    this.recordPose?.(endMs, k, false);
+    const speed = Math.abs(k.speed);
+    const meters = Math.min(speed * cfg.dt, Math.hypot(k.x - a.x, k.z - a.z));
+    this.stats.meters += meters;
+    this.stats.topKmh = Math.max(this.stats.topKmh, speed * 3.6);
+    if (k.slide && Math.abs(k.yaw - k.path) >= cfg.minAngle)
+      this.stats.driftMeters += meters;
+    if (k.boost) this.stats.nitroSeconds += cfg.dt;
     this.wrong =
       !k.stuck && backwards(a, k, this.course.points) ? this.wrong + cfg.dt : 0;
     const gate = this.course.gates[this.next];
     if (gate) {
-      if (crossing(gate, a, k, this.course.wall) !== null) this.next++;
-      else if (
+      const fraction = crossing(gate, a, k, this.course.wall);
+      if (fraction !== null) {
+        this.splits.push(Math.round(endMs - (1 - fraction) * cfg.dt * 1000));
+        this.next++;
+      } else if (
         this.next > 0 &&
         crossing(this.course.finish, a, k, this.course.wall) !== null
       ) {

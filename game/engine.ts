@@ -159,6 +159,7 @@ export function start(
           race.phase === "finished" &&
           field.bots.some((b) => !b.done)
         ) {
+          const previousClock = field.clock;
           const finished = field.bots.filter((b) => b.done).length;
           acc += dt;
           while (acc >= cfg.dt) {
@@ -166,7 +167,8 @@ export function start(
             acc -= cfg.dt;
           }
           resultsChanged ||=
-            field.bots.filter((b) => b.done).length !== finished;
+            field.bots.filter((b) => b.done).length !== finished ||
+            Math.floor(field.clock / 500) !== Math.floor(previousClock / 500);
         }
         rivals(field, k);
         onPose(k);

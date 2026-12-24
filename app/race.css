@@ -378,16 +378,6 @@
   font-size: clamp(15px, 3vw, 28px);
   padding: 12px;
 }
-.order {
-  margin: auto;
-  max-width: 410px;
-  text-align: left;
-  font: 700 clamp(14px, 2.4vh, 21px)/1.45 Arial;
-}
-.order time {
-  float: right;
-  font-variant-numeric: tabular-nums;
-}
 @media (max-height: 530px) {
   .ai-options button {
     min-height: 34px;
@@ -401,5 +391,305 @@
   }
   .picker:has(.ai-options) h1 {
     font-size: 30px;
+  }
+}
+
+.timing {
+  overflow: hidden;
+  border-bottom: 2px solid #143954;
+}
+.timing b {
+  display: block;
+  font: bold 19px monospace;
+  color: white;
+}
+.timing strong,
+.timing time.behind {
+  color: #ffdc36;
+}
+.timing time.ahead {
+  color: #53f6e1;
+}
+.race-meter {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: #38f6ea;
+  transform-origin: left;
+  transition: transform 0.24s linear;
+}
+.mobile .timing b {
+  font-size: 12px;
+}
+.race-flash,
+.finish-banner {
+  position: absolute;
+  left: 50%;
+  top: max(76px, 13%);
+  transform: translateX(-50%);
+  pointer-events: none;
+  font: 900 italic 15px Arial;
+  letter-spacing: 0.06em;
+  color: #ffdc36;
+  background: #07172ded;
+  padding: 0.5em 1em;
+  border-left: 4px solid #41eada;
+  white-space: nowrap;
+  animation: pop 0.18s ease-out;
+}
+.finish-banner {
+  top: 36%;
+  font-size: clamp(18px, 4vw, 48px);
+  border: 0;
+  border-block: 3px solid #ffdc36;
+  animation: finish 1.45s both;
+  z-index: 3;
+}
+.finish-banner span {
+  color: white;
+  padding-right: 0.6em;
+}
+.finish-banner:before {
+  content: "";
+  display: inline-block;
+  background: repeating-conic-gradient(white 0 25%, #08172b 0 50%) 0 0/0.5em
+    0.5em;
+  width: 1.5em;
+  height: 1em;
+  vertical-align: middle;
+  margin-right: 0.5em;
+}
+.classification {
+  animation: reveal 0.32s 1.2s both;
+}
+.classification .results {
+  width: min(790px, 100%);
+  text-align: left;
+  border-top: 3px solid #ffdc36;
+  background: linear-gradient(125deg, #102b49, #061429 74%);
+  box-shadow: 0 14px 60px #00102388;
+}
+.finish-head,
+.finish-body,
+.run-stats div,
+.lap-list div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.finish-head {
+  margin-bottom: 12px;
+}
+.finish-head h1 {
+  margin: 3px 0 0;
+  line-height: 1;
+}
+.finish-head small {
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+.finish-clock {
+  text-align: right;
+  color: #ffdc36;
+  font: 900 italic 12px Arial;
+}
+.finish-clock time {
+  display: block;
+  font: bold clamp(21px, 4vw, 36px) monospace;
+  color: white;
+}
+.finish-clock em,
+.run-stats em {
+  font-size: 11px;
+  color: #80dbec;
+}
+.finish-body {
+  align-items: stretch;
+}
+.finish-body > div {
+  background: #06142999;
+  border: 1px solid #ffffff19;
+  border-radius: 10px;
+  overflow: hidden;
+  flex: 1.7;
+  min-width: 0;
+}
+.finish-body .run-stats {
+  flex: 1;
+}
+.ranking .row {
+  display: grid;
+  grid-template-columns: 12% 32% 29% 27%;
+  align-items: center;
+  padding: 0 12px;
+  height: clamp(22px, 4.4vh, 35px);
+  font: 700 14px Arial;
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid #ffffff0c;
+}
+.row span:nth-child(n + 3) {
+  text-align: right;
+}
+.row span:last-child {
+  color: #b5c9df;
+}
+.row i {
+  display: inline-block;
+  width: 0.58em;
+  height: 0.58em;
+  margin-right: 0.6em;
+  border-radius: 50%;
+}
+.ranking .mine {
+  background: #ffdc3621;
+  color: #ffdf49;
+  box-shadow: inset 3px 0 #ffdc36;
+}
+.ranking .row:first-child,
+.finish-body h2 {
+  font: 900 italic 11px Arial;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #53f6e1;
+  background: #15324c;
+  padding: 0 12px;
+  height: clamp(22px, 4.4vh, 35px);
+  align-content: center;
+  margin: 0;
+}
+.run-stats div,
+.lap-list div {
+  height: clamp(29px, 6.8vh, 54px);
+  padding: 0 12px;
+  font: 600 14px Arial;
+  color: #c2d5ea;
+  border-bottom: 1px solid #ffffff10;
+}
+.run-stats b,
+.lap-list time {
+  font: bold 17px monospace;
+  color: white;
+}
+.run-stats div:last-child b {
+  color: #53f6e1;
+}
+.classification .end-actions button {
+  flex: 1;
+  white-space: nowrap;
+}
+.classification .end-actions button[aria-pressed="true"] {
+  outline: 2px solid #53f6e1;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+}
+@keyframes finish {
+  0% {
+    opacity: 0;
+    transform: translateX(-80%);
+  }
+  16%,
+  80% {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-25%);
+  }
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (max-width: 760px), (max-height: 500px) {
+  .finish-body,
+  .end-actions {
+    gap: 6px;
+  }
+  .classification {
+    padding: 6px max(8px, env(safe-area-inset-left));
+  }
+  .classification .results {
+    padding: 8px;
+  }
+  .finish-head {
+    margin-bottom: 5px;
+  }
+  .finish-head h1 {
+    font-size: 21px;
+  }
+  .finish-head small,
+  .finish-clock,
+  .finish-clock em {
+    font-size: 10px;
+  }
+  .ranking .row,
+  .run-stats div,
+  .lap-list div,
+  .finish-body h2,
+  .ranking .row:first-child {
+    padding: 0 7px;
+    font-size: 11px;
+  }
+  .ranking .row,
+  .finish-body h2,
+  .ranking .row:first-child {
+    height: clamp(17px, 6vh, 24px);
+  }
+  .run-stats div,
+  .lap-list div {
+    height: clamp(25px, 9.6vh, 38px);
+    gap: 3px;
+  }
+  .run-stats b,
+  .lap-list time {
+    font-size: 13px;
+  }
+  .classification .end-actions {
+    margin-top: 6px;
+  }
+  .classification .end-actions button {
+    min-height: 36px;
+    font-size: 12px;
+    padding: 5px;
+  }
+  .race-flash {
+    font-size: 11px;
+    top: 23%;
+  }
+}
+@media (max-width: 540px) {
+  .finish-body {
+    flex-direction: column;
+  }
+  .finish-body > div,
+  .finish-body .run-stats {
+    flex: auto;
+  }
+  .finish-head {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .finish-banner {
+    display: none;
+  }
+  .classification,
+  .race-flash {
+    animation: none;
+  }
+  .race-meter {
+    transition: none;
   }
 }

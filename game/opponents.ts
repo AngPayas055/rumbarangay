@@ -1,3 +1,8 @@
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
+import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -31,7 +36,7 @@ export function opponents(scene: Scene, make: Part) {
     }
     template.dispose();
   }
-  function model(color: string) {
+  function model(color: string, name: string) {
     if (!parts.size) build();
     const root = new TransformNode("opponent", scene);
     const paint = make(color, 1, 1, 1, 0, 0, 0);
@@ -50,8 +55,74 @@ export function opponents(scene: Scene, make: Part) {
       make("49faff", 0.22, 0.22, 1, s * 0.34, 0.45, -2, root, 8),
     );
     for (const j of jets) j.rotation.x = Math.PI / 2;
-    return { root, jets };
+    // One cached nameplate per kart. The depth buffer hides it behind scenery.
+    const tag = CreatePlane(name, { width: 3.2, height: 0.88 }, scene);
+    const mat = new StandardMaterial(name, scene);
+    const texture = new DynamicTexture(
+      name,
+      { width: 256, height: 70 },
+      scene,
+      true,
+    );
+    const c = texture.getContext();
+    c.fillStyle = "#091d38";
+    c.fillRect(0, 0, 256, 70);
+    c.fillStyle = "#" + color;
+    c.fillRect(0, 61, 256, 9);
+    c.fillStyle = "#ffffff";
+    c.font = "bold 47px Arial";
+    Object.assign(c, { textAlign: "center" });
+    c.fillText(name, 128, 48, 242);
+    texture.update();
+    mat.diffuseTexture = texture;
+    mat.disableLighting = true;
+    mat.emissiveColor = Color3.White();
+    tag.material = mat;
+    tag.isPickable = false;
+    tag.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    tag.parent = root;
+    tag.position.y = 2.36;
+    return { root, jets, tag, view: new Vector3(), size: 0 };
   }
+  const labels: typeof models = [];
+  // Resolve overlaps in camera space, keeping the nearer driver's label.
+  // Reuse the same small buffer and vectors on each render.
+  scene.onBeforeRenderObservable.add(() => {
+    const camera = scene.activeCamera;
+    if (!camera || !models.length) return;
+    labels.length = 0;
+    const matrix = camera.getViewMatrix();
+    for (const m of models) {
+      if (!m.root.isEnabled()) continue;
+      const p = m.view;
+      p.copyFrom(m.root.position);
+      p.y += m.tag.position.y;
+      Vector3.TransformCoordinatesToRef(p, matrix, p);
+      m.tag.isVisible = false;
+      if (p.z < 4 || p.z > 62) continue;
+      p.x /= p.z;
+      p.y /= p.z;
+      m.size = m.tag.scaling.x / p.z;
+      labels.push(m);
+    }
+    labels.sort((a, b) => a.view.z - b.view.z);
+    for (let i = 0; i < labels.length; i++) {
+      const m = labels[i];
+      m.tag.isVisible = true;
+      for (let j = 0; j < i; j++) {
+        const prior = labels[j],
+          size = m.size + prior.size;
+        if (
+          prior.tag.isVisible &&
+          Math.abs(prior.view.x - m.view.x) < 1.68 * size &&
+          Math.abs(prior.view.y - m.view.y) < 0.5 * size
+        ) {
+          m.tag.isVisible = false;
+          break;
+        }
+      }
+    }
+  });
   return (field: Field | undefined, player: Kart) => {
     const bots = field?.bots;
     for (let i = 0; i < Math.max(models.length, bots?.length ?? 0); i++) {
@@ -60,12 +131,16 @@ export function opponents(scene: Scene, make: Part) {
         models[i].root.setEnabled(false);
         continue;
       }
-      const { root, jets } = models[i] ?? (models[i] = model(bot.color));
+      const { root, jets, tag } =
+        models[i] ?? (models[i] = model(bot.color, bot.name));
       const k = bot.kart;
       const visible =
         !bot.done && (k.x - player.x) ** 2 + (k.z - player.z) ** 2 < 260 ** 2;
       root.setEnabled(visible);
       if (!visible) continue;
+      const distance = Math.hypot(k.x - player.x, k.z - player.z);
+
+      tag.scaling.setAll(Math.min(1.65, 0.37 + distance * 0.022));
       const road = field.race.course.points;
       const { index, y, slope } = nearest(k.x, k.z, road);
       const a = road[index],

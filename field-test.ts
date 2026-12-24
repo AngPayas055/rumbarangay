@@ -63,11 +63,30 @@ for (const [run, level] of ([...levelsAI, "Normal"] as const).entries()) {
         r.finish ? Math.round(r.finish / 1000) : r.name + " gate " + r.gate,
       ),
   );
-  assert(field.bots.every((b) => b.done));
+  assert(
+    field.bots.every(
+      (b) => b.done && !b.dnf && b.race.splits.length === rush.gates.length,
+    ),
+  );
   assert.equal(slides.size, 7);
   assert.equal(boosts.size, 7);
   assert(passes > 1);
-  if (run === 3) assert.equal(race.phase, "finished");
+  if (run === 3) {
+    assert.equal(race.phase, "finished");
+    assert(
+      race.stats.overtakes > 0 &&
+        race.stats.driftMeters > 0 &&
+        race.stats.nitroSeconds > 0,
+    );
+    assert(
+      race.summary.averageKmh > 100 &&
+        race.summary.averageKmh < race.stats.topKmh,
+    );
+    assert.equal(race.splits.length, rush.gates.length);
+    const frozen = race.summary;
+    field.tick(field.clock + 50, idle);
+    assert.deepEqual(race.summary, frozen);
+  }
   const times = field.standings().map((r) => r.finish ?? Infinity);
   assert.deepEqual(
     times,
@@ -98,4 +117,26 @@ for (const angle of [Math.PI, -Math.PI / 2]) {
     assert(Math.hypot(x - bot.kart.x, z - bot.kart.z) < 1);
   }
   assert(bot.race.next > 1);
+}
+
+// Only a matching split can supply a race gap. An idle racer is not
+// classified as a finisher after the post-finish grace period.
+{
+  const player = spawn(),
+    r = new Race(rush);
+  r.loaded();
+  r.select("quick", player, 0);
+  const field = new Field(r, player, "Normal", { count: 1, hz: 15 });
+  r.splits.push(6100);
+  assert.equal(field.leaderGap(), null);
+  field.bots[0].race.splits.push(5720);
+  assert.equal(field.leaderGap(), 380);
+  r.phase = "finished";
+  r.elapsed = 20000;
+  field.racers[0].done = true;
+  field.tick(21000, idle);
+  assert(!field.bots[0].done);
+  field.tick(81000, idle);
+  assert(field.bots[0].dnf);
+  assert.equal(field.standings()[1].finish, null);
 }

@@ -1,7 +1,10 @@
 import { practice } from "./registry";
 import { rules } from "./gates";
 import type { Race } from "./race";
-function recordKey({ trackId, trackVersion, laps } = practice) {
+function recordKey(
+  { trackId, trackVersion, laps } = practice,
+  mode: "quick" | "trial" = "trial",
+) {
   const identity = {
     trackId,
     trackVersion,
@@ -11,10 +14,13 @@ function recordKey({ trackId, trackVersion, laps } = practice) {
   };
   return {
     identity,
-    key: "rumbarangay.trial." + Object.values(identity).join("."),
+    key: "rumbarangay." + mode + "." + Object.values(identity).join("."),
   };
 }
 export type Best = ReturnType<typeof recordKey>["identity"] & {
+  splits?: number[];
+  bestPosition?: number;
+  last?: Race["summary"] & { elapsed: number; position?: number };
   total: number;
   times: number[];
   lap: number;
@@ -31,8 +37,11 @@ function valid(times: number[], total: number, laps: number) {
     times.reduce((a, b) => a + b, 0) === total
   );
 }
-export function readBest(course = practice): Best | null {
-  const { key, identity } = recordKey(course);
+export function readBest(
+  course = practice,
+  mode: "trial" | "quick" = "trial",
+): Best | null {
+  const { key, identity } = recordKey(course, mode);
   try {
     const b = JSON.parse(localStorage.getItem(key) || "null");
     if (
@@ -44,28 +53,46 @@ export function readBest(course = practice): Best | null {
       [b.date, b.lapDate].every(
         (s) => typeof s === "string" && Number.isFinite(Date.parse(s)),
       )
-    )
+    ) {
+      if (
+        !Array.isArray(b.splits) ||
+        b.splits.length !== course.gates.length * course.laps ||
+        !b.splits.every(
+          (t: number, i: number) =>
+            positive(t) && t < b.total && (!i || t > b.splits[i - 1]),
+        )
+      )
+        delete b.splits;
+      if (!positive(b.bestPosition)) delete b.bestPosition;
+      if (!positive(b.last?.elapsed)) delete b.last;
       return b;
+    }
   } catch {
     /* Private browsing or malformed records. */
   }
   return null;
 }
-export function saveBest(r: Race, old: Best | null) {
-  const { key, identity } = recordKey(r.course);
+export function saveBest(r: Race, old: Best | null, position?: number) {
   if (
-    r.mode !== "trial" ||
+    (r.mode !== "trial" && r.mode !== "quick") ||
     r.phase !== "finished" ||
     !valid(r.laps, r.elapsed, r.course.laps)
   )
     return false;
+  const { key, identity } = recordKey(r.course, r.mode);
   const now = new Date().toISOString(),
     fast = Math.min(...r.laps);
   const win = !old || r.elapsed < old.total,
     lapWin = !old || fast < old.lap;
-  if (!win && !lapWin) return true;
+
   const best: Best = {
     ...identity,
+    splits:
+      win || (!old.splits && r.elapsed === old.total) ? r.splits : old.splits,
+    bestPosition: position
+      ? Math.min(position, old?.bestPosition ?? Infinity)
+      : undefined,
+    last: { ...r.summary, elapsed: r.elapsed, position },
     total: win ? r.elapsed : old.total,
     times: win ? r.laps : old.times,
     date: win ? now : old.date,

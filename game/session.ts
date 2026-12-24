@@ -1,3 +1,4 @@
+import { preferences } from "./preferences";
 import { Field } from "./field";
 import type { Difficulty } from "./driver";
 import type { Track } from "./registry";
@@ -15,6 +16,9 @@ function snapshot(
 ) {
   return {
     standings: field?.standings() ?? [],
+    message: "",
+    gap: field ? field.leaderGap() : r.splitDelta(previous?.splits),
+    stats: r.summary,
     difficulty: field?.difficulty,
     course: r.course,
     phase: r.phase,
@@ -45,23 +49,53 @@ export function choose(
   select?.(mode, course, difficulty);
 }
 export function session(k: Kart) {
+  let finalized = false;
   let field: Field | undefined;
   const race = new Race();
   let previous = readBest(race.course),
     saved = true;
+  let lastPosition = 0,
+    finalStretch = false,
+    message = "",
+    until = 0;
   function publish() {
-    useRace.setState(snapshot(race, previous, saved, k, field));
+    const state = snapshot(race, previous, saved, k, field);
+    const position = state.standings.findIndex((p) => p.id === "player") + 1;
+    if (race.phase === "racing") {
+      if (!finalStretch && state.progress >= 95) {
+        finalStretch = true;
+        message = "FINAL STRETCH";
+        until = race.elapsed + 2700;
+      } else if (
+        position &&
+        lastPosition &&
+        position !== lastPosition &&
+        race.elapsed > 1000 &&
+        race.elapsed >= until
+      ) {
+        message =
+          (position < lastPosition ? "UP TO P" : "DOWN TO P") + position;
+        until = race.elapsed + 1300;
+      }
+      lastPosition = position;
+    }
+    state.message = race.elapsed < until ? message : "";
+    useRace.setState(state);
   }
   publish();
   select = (mode, course, difficulty) => {
     if (course && race.phase === "selection") race.course = course;
     if (!race.select(mode, k, performance.now())) return;
+    finalized = false;
+    lastPosition = until = 0;
+    finalStretch = false;
+    message = "";
     field =
       mode === "quick"
-        ? new Field(race, k, difficulty ?? field?.difficulty ?? "Normal")
+        ? new Field(race, k, difficulty ?? preferences.getState().difficulty)
         : undefined;
     clearInput();
-    previous = readBest(race.course);
+    previous = readBest(race.course, mode === "quick" ? "quick" : "trial");
     saved = true;
     useHud.setState({
       playing: !!mode,
@@ -87,10 +121,15 @@ export function session(k: Kart) {
     },
     publish,
     finish() {
+      if (finalized || race.phase !== "finished") return;
+      finalized = true;
       clearInput();
       useHud.setState({ playing: false });
-      previous = readBest(race.course) ?? previous;
-      saved = !!field || saveBest(race, previous);
+      previous = readBest(race.course, field ? "quick" : "trial") ?? previous;
+      const position = field
+        ? field.standings().findIndex((p) => p.id === "player") + 1
+        : undefined;
+      saved = saveBest(race, previous, position);
       publish();
     },
     dispose() {

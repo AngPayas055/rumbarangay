@@ -187,3 +187,26 @@ assert.equal(
   store.get("rumbarangay.trial.practice-circuit.1.1.1.3"),
   "untouched",
 );
+
+const previous = readBest(rush)!;
+assert.equal(previous.splits?.length, gates.length);
+assert.equal(r.splitDelta(previous.splits), 0);
+assert.equal(r.splitDelta(undefined), null);
+assert.equal(readBest(rush, "quick"), null);
+assert.equal(previous.last?.elapsed, r.elapsed);
+// A slower personal time may still be the best finishing position.
+const quick = new Race(rush);
+quick.mode = "quick";
+quick.phase = "finished";
+quick.laps = [(quick.elapsed = r.elapsed)];
+quick.splits = r.splits.slice();
+assert(saveBest(quick, null, 4));
+quick.laps = [(quick.elapsed += 2000)];
+quick.splits = quick.splits.map((t) => t + 2000);
+assert(saveBest(quick, readBest(rush, "quick"), 2));
+const record = readBest(rush, "quick")!;
+assert.equal(record.total, previous.total);
+assert.equal(record.bestPosition, 2);
+assert.equal(record.last?.elapsed, quick.elapsed);
+assert.equal(quick.splitDelta(record.splits), 2000);
+assert.deepEqual(readBest(rush), previous);

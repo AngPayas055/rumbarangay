@@ -1,6 +1,7 @@
-import { levelsAI, type Difficulty } from "../game/driver";
+import { levelsAI } from "../game/driver";
 import { aiConfig } from "../game/field";
 import { useState } from "react";
+import { preferences, update } from "../game/preferences";
 import { tracks } from "../game/registry";
 import { readBest } from "../game/records";
 import { choose, useRace } from "../game/session";
@@ -11,7 +12,9 @@ import "./race.css";
 export function ModeSelection() {
   const initial = useRace((s) => s.course);
   const [rules, pick] = useState(initial);
-  const [difficulty, setDifficulty] = useState<Difficulty>("Normal");
+  const difficulty = preferences((s) => s.difficulty);
+  const quick =
+    rules.environment === "strait" ? readBest(rules, "quick") : null;
   const best = readBest(rules);
   return (
     <div className="race-panel">
@@ -57,7 +60,7 @@ export function ModeSelection() {
               <button
                 key={level}
                 aria-pressed={difficulty === level}
-                onClick={() => setDifficulty(level)}
+                onClick={() => update({ difficulty: level })}
               >
                 {level}
               </button>
@@ -88,7 +91,10 @@ export function ModeSelection() {
               onClick={() => choose("quick", rules, difficulty)}
             >
               <small>03 / {aiConfig.count} RIVALS</small>Quick Race
-              <p>{difficulty} / 1 lap</p>
+              <p>
+                {difficulty} /{" "}
+                {quick?.bestPosition ? "Best P" + quick.bestPosition : "1 lap"}
+              </p>
             </button>
           )}
         </div>
@@ -98,7 +104,7 @@ export function ModeSelection() {
         </div>
         {best && (
           <p>
-            LOCAL BEST &nbsp; {time(best.total)}
+            TRIAL BEST &nbsp; {time(best.total)}
             {rules.laps > 1 && <> &nbsp; / &nbsp; LAP {time(best.lap)}</>}
           </p>
         )}
@@ -107,11 +113,16 @@ export function ModeSelection() {
   );
 }
 
+function delta(ms: number) {
+  return (
+    (ms > 0 ? "+" : ms < 0 ? "-" : "") + (Math.abs(ms) / 1000).toFixed(3) + "s"
+  );
+}
 export function RaceHUD() {
   const r = useRace();
   const rules = r.course,
     gates = rules.gates;
-  const current = r.elapsed - r.laps.reduce((a, b) => a + b, 0);
+
   const countdown = r.remaining
     ? Math.ceil(r.remaining / 1000)
     : r.elapsed < 850
@@ -141,36 +152,37 @@ export function RaceHUD() {
           </span>
         </div>
         <div>
-          {rules.laps === 1 ? (
-            <>
-              Progress <time>{r.progress}%</time>
-            </>
-          ) : (
-            <>
-              Lap <time>{time(current)}</time>
-            </>
-          )}
+          Progress <b>{r.progress}%</b>
         </div>
         <div>
-          Total <time>{time(r.elapsed)}</time>
+          Time <time>{time(r.elapsed)}</time>
         </div>
         <div>
-          {r.mode === "quick" ? (
-            <>{r.difficulty}</>
-          ) : (
+          {r.gap !== null ? (
             <>
-              Best{" "}
-              <time>
-                {time(
-                  rules.laps === 1
-                    ? (r.previous?.total ?? Infinity)
-                    : Math.min(...r.laps),
-                )}
+              {r.mode === "quick" ? "Leader at gate" : "PB split"}{" "}
+              <time className={r.gap <= 0 ? "ahead" : "behind"}>
+                {delta(r.gap)}
               </time>
             </>
+          ) : r.mode === "quick" ? (
+            r.difficulty
+          ) : (
+            <>
+              Best <time>{time(r.previous?.total ?? Infinity)}</time>
+            </>
           )}
         </div>
+        <i
+          className="race-meter"
+          style={{ transform: "scaleX(" + r.progress / 100 + ")" }}
+        />
       </div>
+      {!warning && !countdown && r.message && (
+        <div className="race-flash" key={r.message}>
+          {r.message}
+        </div>
+      )}
       {countdown && (
         <div className="lights" key={countdown}>
           {countdown}
@@ -183,7 +195,7 @@ export function RaceHUD() {
 
 export function Results() {
   const {
-    course: rules,
+    course,
     elapsed,
     laps,
     previous,
@@ -191,77 +203,160 @@ export function Results() {
     mode,
     standings,
     difficulty,
+    stats,
   } = useRace();
-  if (mode === "quick")
-    return (
-      <div className="race-panel">
-        <div className="results">
-          <small>
-            {rules.name} / {difficulty}
-          </small>
-          <h1>
-            FINISHED {standings.findIndex((p) => p.id === "player") + 1}/
-            {standings.length}
-          </h1>
-          <ol className="order">
-            {standings.map((p, i) => (
-              <li key={p.id} className={p.id === "player" ? "fast" : ""}>
-                <span style={{ color: "#" + p.color }}>&#9679;</span> {i + 1}.{" "}
-                {p.name}
-                <time>{p.finish === null ? "Racing" : time(p.finish)}</time>
-              </li>
-            ))}
-          </ol>
-          <div className="end-actions">
-            <button onClick={() => choose("quick")}>Race Again</button>
-            <button onClick={() => choose(null)}>Main Menu</button>
-          </div>
-        </div>
-      </div>
-    );
-  const fast = Math.min(...laps),
-    diff = previous ? elapsed - previous.total : 0;
+  const [changing, setChanging] = useState(false);
+  const quick = mode === "quick";
+  const rank = standings.findIndex((p) => p.id === "player") + 1;
+  const best = !previous || elapsed < previous.total;
+  const leader = standings[0]?.finish;
+  const headline = quick
+    ? "P" + rank + " / " + standings.length
+    : "TRIAL COMPLETE";
+  const fastest = Math.min(...laps);
+  const facts = [
+    ["Top speed", stats.topKmh.toFixed(1), "km/h"],
+    ["Average", stats.averageKmh.toFixed(1), "km/h"],
+    ["Overtakes", quick ? stats.overtakes : "\u2014", ""],
+    ["Drift", stats.driftMeters.toFixed(1), "m"],
+    ["Nitro", stats.nitroSeconds.toFixed(1), "s"],
+  ];
   return (
-    <div className="race-panel">
-      <div className="results">
-        <small>
-          {rules.name} &nbsp; / &nbsp; {rules.laps} LAP
-          {rules.laps === 1 ? "" : "S"}
-        </small>
-        <h1>
-          {!previous || diff < 0 ? "NEW PERSONAL BEST" : "TRIAL COMPLETE"}
-        </h1>
-        <div className="finish-time">{time(elapsed)}</div>
-        {rules.laps > 1 && (
-          <div className="splits">
-            {laps.map((lap, i) => (
-              <div key={i} className={lap === fast ? "fast" : ""}>
-                Lap {i + 1} {lap === fast && " / Fastest"}
-                <time>{time(lap)}</time>
+    <>
+      <div className="finish-banner" aria-hidden="true">
+        <span>FINISH</span> {headline}
+      </div>
+      <div className="race-panel classification">
+        <div className="results">
+          <div className="finish-head">
+            <div>
+              <small>
+                {course.name} / {quick ? difficulty : "Time Trial"}
+              </small>
+              <h1>{headline}</h1>
+            </div>
+            <div className="finish-clock">
+              <time>{time(elapsed)}</time>
+              <div>
+                {best
+                  ? saved
+                    ? "NEW PERSONAL BEST"
+                    : "FINISH TIME"
+                  : "PB " + time(previous.total)}{" "}
+                {previous && <em>{delta(elapsed - previous.total)}</em>}
               </div>
-            ))}
+            </div>
           </div>
-        )}
-        {previous && (
-          <p>
-            Previous best {time(previous.total)} &nbsp;{" "}
-            {diff === 0
-              ? "Matched"
-              : (diff < 0 ? "-" : "+") + time(Math.abs(diff))}
-          </p>
-        )}
-        <p>
-          Personal best{rules.laps > 1 ? " lap" : ""}{" "}
-          {time(Math.min(fast, previous?.lap ?? Infinity))} &nbsp; / &nbsp;{" "}
-          {saved ? "Local record" : "Storage unavailable"}
-        </p>
-        <div className="end-actions">
-          <button onClick={() => choose("trial")}>Race Again</button>
-          <button onClick={() => choose("practice")}>Return to Practice</button>
-          <button onClick={() => choose(null)}>Main Menu</button>
+          <div className="finish-body">
+            {quick ? (
+              <div className="ranking">
+                <div className="row">
+                  <span>Pos</span>
+                  <span>Driver</span>
+                  <span>Time</span>
+                  <span>Gap</span>
+                </div>
+                {standings.map((p, i) => (
+                  <div
+                    key={p.id}
+                    className={"row " + (p.id === "player" ? "mine" : "")}
+                  >
+                    <span>{p.dnf ? "\u2014" : i + 1}</span>
+                    <span>
+                      <i style={{ background: "#" + p.color }} />
+                      {p.name}
+                    </span>
+                    <span>
+                      {p.dnf
+                        ? "DNF"
+                        : p.finish === null
+                          ? "Racing"
+                          : time(p.finish)}
+                    </span>
+                    <span>
+                      {i === 0
+                        ? "Leader"
+                        : p.finish === null || !leader
+                          ? "\u2014"
+                          : delta(p.finish - leader)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="lap-list">
+                <h2>Lap times</h2>
+                {laps.map((lap, i) => (
+                  <div key={i}>
+                    Lap {i + 1}
+                    {lap === fastest && laps.length > 1 ? " / Fastest" : ""}
+                    <time>{time(lap)}</time>
+                  </div>
+                ))}
+                <div>
+                  Personal best lap{" "}
+                  <time>
+                    {time(Math.min(fastest, previous?.lap ?? Infinity))}
+                  </time>
+                </div>
+                {previous?.last && (
+                  <div>
+                    Previous run <time>{time(previous.last.elapsed)}</time>
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="run-stats">
+              <h2>Driving stats</h2>
+              {facts.map(([name, value, unit]) => (
+                <div key={name}>
+                  {name}
+                  <b>
+                    {value} <em>{unit}</em>
+                  </b>
+                </div>
+              ))}
+            </div>
+          </div>
+          {!saved && (
+            <p>Local storage unavailable. This result was not saved.</p>
+          )}
+          <div className="end-actions">
+            {changing ? (
+              <>
+                <button onClick={() => setChanging(false)}>Back</button>
+                {levelsAI.map((level) => (
+                  <button
+                    key={level}
+                    aria-pressed={level === difficulty}
+                    onClick={() => {
+                      update({ difficulty: level });
+                      choose("quick", course, level);
+                    }}
+                  >
+                    {level}
+                  </button>
+                ))}
+              </>
+            ) : (
+              <>
+                <button onClick={() => choose(mode)}>Race Again</button>
+                {quick ? (
+                  <button onClick={() => setChanging(true)}>
+                    Change Difficulty
+                  </button>
+                ) : (
+                  <button onClick={() => choose("practice")}>
+                    Return to Practice
+                  </button>
+                )}
+                <button onClick={() => choose(null)}>Main Menu</button>
+              </>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }
 
