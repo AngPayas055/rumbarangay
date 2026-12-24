@@ -2,7 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 const cards = JSON.parse(readFileSync("game/circuit-cards.json", "utf8"));
 const browser = await chromium.launch({
-  channel: "msedge",
+  channel: process.env.TEST_BROWSER || "msedge",
   args: ["--enable-unsafe-swiftshader"],
 });
 try {

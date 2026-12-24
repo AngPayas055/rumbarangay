@@ -15,6 +15,21 @@ Only Nginx publishes host ports. It joins separate internal Docker networks for 
 
 ## 1. Review and test before provisioning
 
+The **Production Docker validation** GitHub Actions workflow runs on pushes to
+`feature/multiplayer-foundation` and `main`, and on pull requests targeting
+`main`. It also supports manual runs once the workflow is on the default branch.
+After review, push the feature branch with `git push origin feature/multiplayer-foundation`.
+Open the Actions tab and check the run for that commit before provisioning.
+No AWS credentials, registry credentials or deployment secrets are required.
+
+The Ubuntu runner uses Playwright Chromium and `deploy/check-local.sh`.
+The script validates both Compose configurations, builds both images, starts
+the TLS stack, checks container health and published ports, exercises WSS
+driving, then stops the backend for single-player checks. Its exit trap
+captures failures before teardown. The `compose-failure` artifact contains
+up to 300 log lines per service for three days. For failures before any
+containers start, use the failed step's build or installation output.
+
 The stable single-player branch was `main` at `2b1060746942a0caf94d6d014daed4444e85ae33`. Its local tag is `v1.0.0-singleplayer`. The remote multiplayer baseline was `da744ea`. Confirm that the reviewed deployment commit is on GitHub before cloning on EC2. These are manual release steps on the developer machine.
 
 ```bash

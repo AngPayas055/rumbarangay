@@ -3,7 +3,7 @@ import { Client } from "colyseus.js";
 const gameURL = process.env.GAME_URL || "http://localhost:3000";
 const lobbyURL = process.env.LOBBY_URL || "ws://localhost:2567";
 const browser = await chromium.launch({
-  channel: "msedge",
+  channel: process.env.TEST_BROWSER || "msedge",
   args: ["--enable-unsafe-swiftshader"],
 });
 const click = (p, name) => p.getByRole("button", { name, exact: true }).click();
@@ -62,6 +62,20 @@ try {
   await b.getByLabel("Room code").fill(code);
   await click(b, "Join Room");
   await expect(a.locator(".driverRow")).toHaveCount(2);
+  if (lobbyURL.startsWith("wss:")) {
+    for (const page of [a, b]) {
+      expect(
+        await page.evaluate(() => {
+          const socket = window.lobbySocket;
+          return (
+            socket?.readyState === WebSocket.OPEN &&
+            socket.url.startsWith("wss:")
+          );
+        }),
+      ).toBe(true);
+    }
+    console.log("Two drivers connected to the same room over WSS");
+  }
   await expect(b.locator(".online select")).toBeDisabled();
   await click(b, "Ready");
   await expect(a.locator(".driverRow").last()).toContainText("Ready");
