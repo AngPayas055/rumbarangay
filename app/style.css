@@ -383,3 +383,107 @@ summary {
 .tools nav {
   pointer-events: auto;
 }
+
+.fs-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: auto;
+  overflow: auto;
+  touch-action: pan-y;
+  background: #031125ba;
+  display: flex;
+  padding: 12px max(16px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.fs-card {
+  margin: auto;
+  width: min(440px, 100%);
+  border-radius: 18px;
+  border: 1px solid #516078;
+  border-top: 4px solid #ffdc36;
+  background: linear-gradient(125deg, #152d4d, #07152b);
+  padding: clamp(10px, 4dvh, 26px) 20px 5px;
+  text-align: center;
+  box-shadow: 0 14px 60px #02091799;
+}
+.fs-card svg {
+  margin: 0 auto 8px;
+  color: #ffdc36;
+  width: clamp(26px, 9dvh, 48px);
+  height: auto;
+}
+.fs-card h1 {
+  font-size: clamp(19px, 4vw, 30px);
+  font-weight: 1000;
+  letter-spacing: -0.7px;
+}
+.fs-card p {
+  font: normal 15px/1.35 Arial;
+  color: #d8e7fc;
+  max-width: 345px;
+  margin: 8px auto 15px;
+}
+.fs-card p[role="status"] {
+  color: #ffdc36;
+}
+.fs-card button {
+  position: static;
+  display: block;
+  margin: auto;
+  min-height: 44px;
+  padding: 10px 16px;
+}
+.fs-card .fs-enter {
+  width: 90%;
+  color: #09182f;
+  background: #ffdc36;
+  transform: skew(-6deg);
+  font-weight: 1000;
+}
+.fs-card .fs-skip {
+  border: none;
+  font: normal 14px Arial;
+  letter-spacing: 0;
+  background: transparent;
+  color: #e3edff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mobile nav button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+nav .fs-highlight {
+  color: #ffdc36;
+  border: 2px solid currentColor;
+  gap: 6px;
+}
+.fs-highlight small {
+  display: none;
+  color: inherit;
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 0.5px;
+}
+@media (min-width: 850px) {
+  .fs-highlight small {
+    display: block;
+  }
+  nav .fs-highlight {
+    padding: 0 9px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  nav .fs-highlight {
+    animation: fs-pulse 1.8s ease-in-out infinite alternate;
+  }
+}
+@keyframes fs-pulse {
+  from {
+    box-shadow: 0 0 3px #ffdc3622;
+  }
+  to {
+    box-shadow: 0 0 13px #ffdc3699;
+  }
+}

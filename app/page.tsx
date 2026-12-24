@@ -59,6 +59,7 @@ export default function Game() {
   }, []);
   const showFPS = preferences((s) => s.showFPS);
   const {
+    recommend,
     portrait,
     recovering,
     kart: k,
@@ -98,7 +99,10 @@ export default function Game() {
       className={"game fixed inset-0 select-none " + (touch ? "mobile" : "")}
     >
       <canvas className="w-full h-full" ref={canvas} />
-      <div className="hud tools" hidden={portrait || paused || recovering}>
+      <div
+        className="hud tools"
+        hidden={portrait || (paused && !recommend) || recovering}
+      >
         <Toolbar touch={touch} />
       </div>
       {portrait ? (
@@ -108,7 +112,7 @@ export default function Game() {
         </div>
       ) : recovering ? (
         <div className="rotate">Restoring graphics...</div>
-      ) : paused ? (
+      ) : recommend ? null : paused ? (
         <Menu />
       ) : (
         <div className="hud">

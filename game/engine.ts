@@ -76,7 +76,7 @@ export function start(
       try {
         const s = useHud.getState();
         if (s.recovering) return;
-        const paused = s.paused || s.portrait,
+        const paused = s.paused || s.portrait || s.recommend,
           far = s.far;
         const dt = Math.min(0.1, engine.getDeltaTime() / 1000);
         if (takeReset()) reset(k);

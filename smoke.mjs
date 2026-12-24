@@ -11,6 +11,7 @@ try {
   p.on("pageerror", console.error);
   p.on("console", (m) => console.log(m.text().slice(0, 180)));
   await p.goto(process.env.GAME_URL || "http://localhost:3041");
+  await p.getByRole("button", { name: "Continue without fullscreen" }).click();
   await p.waitForTimeout(2200);
   console.log(await p.locator("body").innerText());
   await p.screenshot({ path: "view.jpg" });

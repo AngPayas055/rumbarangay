@@ -1,18 +1,49 @@
 import { useEffect, useState } from "react";
-import { action } from "../game/input";
+import { canRecommend, rememberChoice } from "../game/fullscreen";
+import { action, clearInput, useHud } from "../game/input";
 import { preferences, levels, update } from "../game/preferences";
+function FullIcon({ exit = false }: { exit?: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="22"
+      height="22"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="square"
+    >
+      <path
+        d={
+          exit
+            ? "M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6"
+            : "M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"
+        }
+      />
+    </svg>
+  );
+}
+function dismiss() {
+  rememberChoice();
+  clearInput();
+  useHud.setState({ recommend: false });
+}
 export function Toolbar({ touch }: { touch: boolean }) {
+  const recommend = useHud((s) => s.recommend);
   const [full, setFull] = useState(false);
   const [hint, setHint] = useState("");
   useEffect(() => {
     function sync() {
       setFull(!!document.fullscreenElement);
+      if (document.fullscreenElement && useHud.getState().recommend) dismiss();
       if (!document.fullscreenElement) {
         try {
           screen.orientation?.unlock?.();
         } catch {}
       }
     }
+    if (document.fullscreenElement) sync();
     document.addEventListener("fullscreenchange", sync);
     return () => document.removeEventListener("fullscreenchange", sync);
   }, []);
@@ -38,6 +69,7 @@ export function Toolbar({ touch }: { touch: boolean }) {
       await document.documentElement.requestFullscreen({
         navigationUI: "hide",
       });
+      if (recommend) dismiss();
       const orientation = screen.orientation as ScreenOrientation & {
         lock?: (mode: string) => Promise<void>;
       };
@@ -52,6 +84,39 @@ export function Toolbar({ touch }: { touch: boolean }) {
       setHint("Fullscreen is unavailable in this browser.");
     }
   }
+  if (recommend)
+    return (
+      <div
+        className="fs-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="fs-title"
+        aria-describedby="fs-description"
+      >
+        <div className="fs-card">
+          <FullIcon />
+          <h1 id="fs-title">BETTER IN FULLSCREEN</h1>
+          <p id="fs-description">
+            Enjoy a wider view of the track and more room for your racing
+            controls.
+          </p>
+          {hint && <p role="status">{hint}</p>}
+          <button className="fs-enter" onClick={toggle}>
+            ENTER FULLSCREEN
+          </button>
+          <button
+            className="fs-skip"
+            onClick={() => {
+              setHint("");
+              dismiss();
+            }}
+          >
+            Continue without fullscreen
+          </button>
+        </div>
+      </div>
+    );
+  const highlight = touch && !full && canRecommend();
   return (
     <nav>
       {touch && (
@@ -65,9 +130,19 @@ export function Toolbar({ touch }: { touch: boolean }) {
       <button
         aria-label={full ? "Exit fullscreen" : "Enter fullscreen"}
         aria-pressed={full}
+        className={highlight ? "fs-highlight" : undefined}
         onClick={toggle}
       >
-        {full ? "Exit" : "\u26f6"}
+        {touch ? (
+          <>
+            <FullIcon exit={full} />
+            {highlight && <small>FULLSCREEN</small>}
+          </>
+        ) : full ? (
+          "Exit"
+        ) : (
+          "\u26f6"
+        )}
       </button>
       <button aria-label="Pause" onClick={() => action("Escape")}>
         &#8545;

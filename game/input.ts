@@ -1,9 +1,11 @@
+import { initialPrompt } from "./fullscreen";
 import { preferences } from "./preferences";
 import { create } from "zustand";
 import { spawn } from "./state";
 export const useHud = create(() => ({
   kart: spawn(),
   paused: false,
+  recommend: false,
   portrait: false,
   recovering: false,
   debug: false,
@@ -24,7 +26,7 @@ export function clearInput() {
 }
 export function action(code: string) {
   const s = useHud.getState();
-  if (s.portrait || s.recovering) return;
+  if (s.recommend || s.portrait || s.recovering) return;
   if (code === "Escape") {
     clearInput();
     useHud.setState({ paused: !s.paused });
@@ -52,6 +54,7 @@ export function input() {
 }
 export function listen() {
   useHud.setState({
+    recommend: initialPrompt(),
     touch: matchMedia("(pointer:coarse)").matches,
     paused: false,
   });
@@ -73,7 +76,8 @@ export function listen() {
   window.addEventListener("orientationchange", rotate, options);
   function blur() {
     clearInput();
-    if (!useHud.getState().portrait) useHud.setState({ paused: true });
+    if (!useHud.getState().portrait && !useHud.getState().recommend)
+      useHud.setState({ paused: true });
   }
   document.addEventListener(
     "visibilitychange",
@@ -95,7 +99,12 @@ export function listen() {
       )
         return;
       const s = useHud.getState();
-      if (s.portrait || s.recovering || (s.paused && e.code !== "Escape"))
+      if (
+        s.recommend ||
+        s.portrait ||
+        s.recovering ||
+        (s.paused && e.code !== "Escape")
+      )
         return;
       e.preventDefault();
       if (e.repeat) return;
