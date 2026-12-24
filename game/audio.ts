@@ -1,3 +1,5 @@
+import { garage } from "./garage";
+import { roster } from "./roster";
 import { clamp, cfg } from "./config";
 import { preferences } from "./preferences";
 import type { Field } from "./field";
@@ -360,6 +362,26 @@ export class GameAudio {
       !r.mode ? "menu" : r.phase === "finished" ? "results" : "racing",
       r.phase === "paused",
     );
+    if (r.phase === "selection") {
+      const { open, rev, preview } = garage.getState();
+      const elapsed = (performance.now() - rev) / 1500;
+      const rpm =
+        open && rev && elapsed < 1
+          ? Math.sin(Math.PI * Math.pow(elapsed, 0.65))
+          : 0;
+      this.loop(
+        "motor",
+        "engine",
+        rpm * 0.4,
+        0.78 + rpm * roster[preview].stats.accel,
+      );
+      this.loop(
+        "power",
+        "engine",
+        rpm * 0.32,
+        0.55 + rpm * roster[preview].stats.speed,
+      );
+    }
     if (!(grid || playing)) return;
     const speed = Math.abs(k.speed),
       load = playing && input.gas && !input.brake ? 1 : 0;

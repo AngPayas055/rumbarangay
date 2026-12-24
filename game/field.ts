@@ -1,3 +1,4 @@
+import { roster as designs, models } from "./roster";
 import { cfg } from "./config";
 import { Driver, navigation, type Difficulty } from "./driver";
 import { Race } from "./race";
@@ -62,11 +63,14 @@ export function contact(a: Kart, b: Kart) {
       if (d >= 2.25) continue;
       const x = d ? dx / d : 1,
         z = d ? dz / d : 0,
-        push = (2.25 - d) * 0.5;
-      a.x -= x * push;
-      a.z -= z * push;
-      b.x += x * push;
-      b.z += z * push;
+        push = 2.25 - d,
+        wa = designs[a.model].stats.weight,
+        wb = designs[b.model].stats.weight,
+        share = wb / (wa + wb);
+      a.x -= x * push * share;
+      a.z -= z * push * share;
+      b.x += x * push * (1 - share);
+      b.z += z * push * (1 - share);
       const da = ax * x + az * z,
         db = bx * x + bz * z;
       const impact = Math.max(0, da * a.speed - db * b.speed);
@@ -129,7 +133,7 @@ export class Field {
     const slot = Math.min(count, 6);
     const player = entrant(k, race, slot);
     this.bots = Array.from({ length: count }, (_, i) => {
-      const kart = spawn(),
+      const kart = spawn(models[(i + 1) % models.length]),
         ai = new Race(race.course),
         seat = i < slot ? i : i + 1;
       ai.loaded();

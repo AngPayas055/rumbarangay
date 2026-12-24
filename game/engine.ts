@@ -1,3 +1,5 @@
+import { garage, restoreGarage } from "./garage";
+import { workshop } from "./workshop";
 import geo from "../public/geo/juanico.json";
 import { GameAudio } from "./audio";
 import { nearest } from "./track";
@@ -18,6 +20,7 @@ export function start(
   onPose: (kart: Readonly<ReturnType<typeof spawn>>) => void,
 ) {
   loadSettings();
+  restoreGarage();
   const engine = new Engine(canvas, true);
   const audio = new GameAudio();
   let recovery: number | undefined;
@@ -82,7 +85,8 @@ export function start(
     let switching = false;
     let switchStart = 0;
     stop = listen();
-    const k = spawn();
+    const k = spawn(garage.getState().selected);
+    let bay: ReturnType<typeof workshop> | undefined;
     const game = session(k),
       { race } = game;
     endSession = game.dispose;
@@ -93,6 +97,17 @@ export function start(
       try {
         const s = useHud.getState();
         if (s.recovering) return;
+        if (garage.getState().open && race.phase === "selection") {
+          bay ??= workshop(engine);
+          bay.frame(Math.min(0.1, engine.getDeltaTime() / 1000));
+          audio.update(race, k, input(), undefined, 0, false, false);
+          return;
+        }
+        if (bay) {
+          bay.dispose();
+          bay = undefined;
+          k.model = garage.getState().selected;
+        }
         if (current !== race.course) {
           scene.dispose();
           current = race.course;

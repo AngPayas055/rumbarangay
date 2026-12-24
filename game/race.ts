@@ -65,7 +65,10 @@ export class Race {
   select(mode: Mode | null, k: Kart, now: number) {
     if (!["selection", "paused", "finished"].includes(this.phase)) return false;
     Object.assign(this, new Race(this.course, this.recordPose));
-    Object.assign(k, spawn(), this.course.grid, { path: this.course.grid.yaw });
+    Object.assign(k, spawn(k.model), this.course.grid, {
+      model: k.model,
+      path: this.course.grid.yaw,
+    });
     this.mode = mode;
     if (!mode) {
       this.phase = "selection";
@@ -115,7 +118,7 @@ export class Race {
         ? this.course.finish
         : this.course.grid;
     const fuel = k.fuel;
-    Object.assign(k, spawn(), {
+    Object.assign(k, spawn(k.model), {
       x: safe.x,
       z: safe.z,
       yaw: safe.yaw,

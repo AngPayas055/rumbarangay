@@ -1,9 +1,15 @@
+import { roster } from "./roster";
 import type { Kart } from "./state";
 import { cfg as c, clamp } from "./config";
 export function nitro(k: Kart, held: boolean) {
   k.boost = held && k.speed > 0 && (k.boost ? k.fuel > 0 : k.fuel >= c.minFuel);
   if (k.boost)
-    k.fuel = Math.max(0, k.fuel - (c.fuelCapacity * c.dt) / c.boostSeconds);
+    k.fuel = Math.max(
+      0,
+      k.fuel -
+        (c.fuelCapacity * c.dt) /
+          (c.boostSeconds * roster[k.model].stats.nitro),
+    );
 }
 
 // Use signed ground travel after collision resolution, never throttle or wheel RPM.

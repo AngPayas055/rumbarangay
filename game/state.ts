@@ -1,4 +1,6 @@
-export const spawn = () => ({
+import type { Model } from "./roster";
+export const spawn = (model: Model = "Agila") => ({
+  model,
   x: 0,
   z: -56,
   yaw: 0,

@@ -1,3 +1,5 @@
+import type { Kart } from "./state";
+import { paintFor } from "./garage";
 import { effects } from "./effects";
 import { opponents } from "./opponents";
 import { strait } from "./strait";
@@ -9,7 +11,7 @@ import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { art } from "./art";
-import { vehicle } from "./kart";
+import { display } from "./kart";
 import { scenery } from "./scenery";
 import { chase } from "./camera";
 export function world(engine: Engine, course = practice) {
@@ -28,13 +30,15 @@ export function world(engine: Engine, course = practice) {
     scene.fogEnd = 500;
     strait(scene, make);
   } else scenery(make);
-  const camera = chase();
+  const camera = chase(),
+    render = display(scene, make);
   if (course.environment === "strait" && scene.activeCamera)
     scene.activeCamera.maxZ = 550;
   return {
     fx: effects(scene),
     scene,
-    draw: vehicle(make),
+    draw: (k: Kart, dt: number, y = 0, pitch = 0) =>
+      render(k, paintFor(k.model), dt, y, pitch),
     rivals: opponents(scene, make),
     camera,
   };

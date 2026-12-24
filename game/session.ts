@@ -1,3 +1,4 @@
+import { garage } from "./garage";
 import { preferences } from "./preferences";
 import { Field } from "./field";
 import type { Difficulty } from "./driver";
@@ -86,6 +87,7 @@ export function session(k: Kart) {
   select = (mode, course, difficulty) => {
     if (course && race.phase === "selection") race.course = course;
     if (!race.select(mode, k, performance.now())) return;
+    k.model = garage.getState().selected;
     finalized = false;
     lastPosition = until = 0;
     finalStretch = false;
@@ -129,7 +131,7 @@ export function session(k: Kart) {
       const position = field
         ? field.standings().findIndex((p) => p.id === "player") + 1
         : undefined;
-      saved = saveBest(race, previous, position);
+      saved = saveBest(race, previous, position, k.model);
       publish();
     },
     dispose() {

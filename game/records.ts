@@ -1,3 +1,4 @@
+import { models, type Model } from "./roster";
 import { practice } from "./registry";
 import { rules } from "./gates";
 import type { Race } from "./race";
@@ -18,6 +19,8 @@ function recordKey(
   };
 }
 export type Best = ReturnType<typeof recordKey>["identity"] & {
+  kart?: Model;
+  lapKart?: Model;
   splits?: number[];
   bestPosition?: number;
   last?: Race["summary"] & { elapsed: number; position?: number };
@@ -65,6 +68,8 @@ export function readBest(
         delete b.splits;
       if (!positive(b.bestPosition)) delete b.bestPosition;
       if (!positive(b.last?.elapsed)) delete b.last;
+      if (!models.includes(b.kart)) b.kart = "Agila";
+      if (!models.includes(b.lapKart)) b.lapKart = "Agila";
       return b;
     }
   } catch {
@@ -72,7 +77,12 @@ export function readBest(
   }
   return null;
 }
-export function saveBest(r: Race, old: Best | null, position?: number) {
+export function saveBest(
+  r: Race,
+  old: Best | null,
+  position?: number,
+  kart: Model = "Agila",
+) {
   if (
     (r.mode !== "trial" && r.mode !== "quick") ||
     r.phase !== "finished" ||
@@ -87,6 +97,8 @@ export function saveBest(r: Race, old: Best | null, position?: number) {
 
   const best: Best = {
     ...identity,
+    kart: win ? kart : old.kart,
+    lapKart: lapWin ? kart : old.lapKart,
     splits:
       win || (!old.splits && r.elapsed === old.total) ? r.splits : old.splits,
     bestPosition: position

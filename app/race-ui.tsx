@@ -1,3 +1,5 @@
+import { Garage } from "./garage";
+import { garage } from "../game/garage";
 import { levelsAI } from "../game/driver";
 import { aiConfig } from "../game/field";
 import { useState } from "react";
@@ -16,12 +18,24 @@ export function ModeSelection() {
   const quick =
     rules.environment === "strait" ? readBest(rules, "quick") : null;
   const best = readBest(rules);
+  const open = garage((s) => s.open),
+    selected = garage((s) => s.selected);
+  if (open) return <Garage />;
   return (
     <div className="race-panel">
       <div className="picker">
         <h1>
           RUMBA<span>RANGAY</span>
         </h1>
+        <button
+          className="openGarage"
+          aria-label="Garage"
+          onClick={() =>
+            garage.setState({ open: true, preview: selected, angle: 2.08 })
+          }
+        >
+          &#9648;&#9648;&#9648; Garage <span>{selected} &#8599;</span>
+        </button>
         <div className="courses">
           {tracks.map((t, i) => (
             <button
@@ -104,8 +118,13 @@ export function ModeSelection() {
         </div>
         {best && (
           <p>
-            TRIAL BEST &nbsp; {time(best.total)}
-            {rules.laps > 1 && <> &nbsp; / &nbsp; LAP {time(best.lap)}</>}
+            TRIAL BEST &nbsp; {time(best.total)} &middot; {best.kart}
+            {rules.laps > 1 && (
+              <>
+                {" "}
+                &nbsp; / &nbsp; LAP {time(best.lap)} &middot; {best.lapKart}
+              </>
+            )}
           </p>
         )}
       </div>
@@ -250,7 +269,8 @@ export function Results() {
           <div className="finish-head">
             <div>
               <small>
-                {course.name} / {quick ? difficulty : "Time Trial"}
+                {course.name} / {quick ? difficulty : "Time Trial"} /{" "}
+                {garage.getState().selected}
               </small>
               <h1>{headline}</h1>
             </div>
@@ -261,7 +281,7 @@ export function Results() {
                   ? saved
                     ? "NEW PERSONAL BEST"
                     : "FINISH TIME"
-                  : "PB " + time(previous.total)}{" "}
+                  : "PB " + time(previous.total) + " / " + previous.kart}{" "}
                 {previous && <em>{delta(elapsed - previous.total)}</em>}
               </div>
             </div>

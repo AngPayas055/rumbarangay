@@ -1,3 +1,4 @@
+import type { Model } from "./roster";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
@@ -14,12 +15,14 @@ import { nearest } from "./track";
 
 export function opponents(scene: Scene, make: Part) {
   const models: ReturnType<typeof model>[] = [];
-  const parts = new Map<string, Mesh>();
-  // Bake the existing kart once, including its wheels. Instances share geometry
+  const templates = new Map<Model, Map<string, Mesh>>();
+  // Bake each design once, including its wheels. Instances share geometry
   // and paint except for the individually coloured body and spoiler.
-  function build() {
+  function build(id: Model) {
+    const parts = new Map<string, Mesh>();
+    templates.set(id, parts);
     const template = new TransformNode("template", scene);
-    vehicle(make, template);
+    vehicle(make, template, id);
     const groups = new Map<string, Mesh[]>();
     for (const mesh of template.getChildMeshes()) {
       const color = mesh.material!.name;
@@ -35,13 +38,14 @@ export function opponents(scene: Scene, make: Part) {
       parts.set(key, merged);
     }
     template.dispose();
+    return parts;
   }
-  function model(color: string, name: string) {
-    if (!parts.size) build();
+  function model(color: string, name: string, id: Model) {
+    const parts = templates.get(id) ?? build(id);
     const root = new TransformNode("opponent", scene);
     const paint = make(color, 1, 1, 1, 0, 0, 0);
     for (const [key, source] of parts) {
-      const tinted = key === "fa3626" || key === "ffb914";
+      const tinted = key === "fa3626" || key === "ffba15";
       const m = tinted
         ? source.clone(color, null, true)
         : source.createInstance(key);
@@ -132,7 +136,7 @@ export function opponents(scene: Scene, make: Part) {
         continue;
       }
       const { root, jets, tag } =
-        models[i] ?? (models[i] = model(bot.color, bot.name));
+        models[i] ?? (models[i] = model(bot.color, bot.name, bot.kart.model));
       const k = bot.kart;
       const visible =
         !bot.done && (k.x - player.x) ** 2 + (k.z - player.z) ** 2 < 260 ** 2;

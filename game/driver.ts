@@ -1,3 +1,4 @@
+import { roster } from "./roster";
 import { cfg, clamp, approach } from "./config";
 import type { Track } from "./registry";
 import type { Input, Kart } from "./state";
@@ -92,7 +93,7 @@ export class Driver {
     let target =
       ability *
       Math.min(
-        cfg.max * tune.pace,
+        cfg.max * roster[k.model].stats.speed * tune.pace,
         tune.corner *
           (bend > 0.24 ? 21 : bend > 0.12 ? 30 : bend > 0.055 ? 39 : 55),
       );

@@ -1,0 +1,258 @@
+.picker .openGarage {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-bottom: 10px;
+  border-color: #61e4dd88;
+  padding: 6px 16px;
+  background: #0c304a;
+  color: #6bffed;
+  text-transform: uppercase;
+}
+.openGarage span {
+  color: white;
+  letter-spacing: 1px;
+}
+.garage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 62% 38%;
+  font: 600 15px Arial;
+  color: white;
+}
+.turntable {
+  position: relative;
+  touch-action: none;
+  cursor: grab;
+  background: linear-gradient(
+    #040e24a8,
+    transparent 22%,
+    transparent 74%,
+    #040e24ca
+  );
+}
+.turntable:active {
+  cursor: grabbing;
+}
+.bayTitle {
+  font: 1000 italic clamp(18px, 3.5vh, 38px) Arial;
+  letter-spacing: -0.04em;
+  margin-bottom: 1.6vh;
+}
+.bayTitle strong {
+  color: #52ffef;
+  font-size: 0.75em;
+}
+.spinHint {
+  position: absolute;
+  bottom: 5%;
+  width: 100%;
+  text-align: center;
+  font-size: 11px;
+  letter-spacing: 2px;
+  color: #bffefa;
+}
+.garagePanel {
+  background: linear-gradient(155deg, #102a49, #071529 72%);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid #52ffef55;
+  padding: 0 max(2vw, env(safe-area-inset-right)) 0 2vw;
+}
+.garageContent {
+  overscroll-behavior: contain;
+  overflow: auto;
+  touch-action: pan-y;
+  margin: auto 0;
+  padding: 3vh 0 2vh;
+  scrollbar-width: thin;
+}
+.garage button {
+  position: static;
+  padding: 8px;
+  min-height: 40px;
+  font: bold italic 14px Arial;
+  letter-spacing: 0;
+  touch-action: manipulation;
+}
+.lineup,
+.garageActions,
+.paints,
+.garageHeading {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.lineup button {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  font-size: clamp(10px, 1.05vw, 16px);
+  background: #081a32;
+}
+.lineup button[aria-pressed="true"] {
+  border-color: #56ffea;
+  background: #155364;
+  color: #adfff6;
+}
+.lineup i {
+  display: block;
+  width: 55%;
+  height: 6px;
+  transform: skew(-25deg);
+  margin: 0 auto 7px;
+}
+
+.garageHeading {
+  margin-top: 3vh;
+  justify-content: space-between;
+}
+.garageHeading button {
+  color: #78ffef;
+  font-size: 12px;
+}
+.garage h1 {
+  font: 1000 italic clamp(27px, 4vw, 70px)/1 Arial;
+  letter-spacing: -0.055em;
+  text-transform: uppercase;
+}
+.garage small {
+  color: #ffdc36;
+  margin: 7px 0 10px;
+  letter-spacing: 2px;
+}
+.garage p {
+  color: #c2d5e9;
+  font: 500 14px/1.4 Arial;
+  max-width: 45ch;
+}
+.ratings {
+  margin: 2.5vh 0 8px;
+  display: grid;
+  gap: 1.4vh;
+}
+.ratings > div {
+  display: grid;
+  grid-template-columns: 8em 1fr 5em;
+  align-items: center;
+  font-size: clamp(11px, 1.1vw, 16px);
+}
+.ratings .value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ratings div div {
+  background: #243a54;
+  transform: skew(-15deg);
+}
+.ratings i {
+  display: block;
+  height: 7px;
+  background: linear-gradient(90deg, #1ab9cf, #61ffe9);
+}
+.reference {
+  font-size: 11px;
+  color: #a1bad2;
+}
+.paints {
+  margin-top: 2.8vh;
+  text-transform: capitalize;
+}
+.paints label {
+  min-width: 0;
+  flex: 1;
+  font-size: 12px;
+}
+.paints input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 0;
+  background: #223956;
+  margin-bottom: 4px;
+}
+.paints button {
+  font-size: 22px;
+}
+.garageActions {
+  padding: 1.4vh 0 max(3vh, env(safe-area-inset-bottom));
+  background: #071529;
+}
+.garageActions button {
+  flex: 1;
+}
+.garageActions button:last-child {
+  background: #ffdc36;
+  color: #071529;
+  font-size: 17px;
+}
+.garage button:hover,
+.picker .openGarage:hover {
+  border-color: white;
+}
+@media (max-height: 550px), (max-width: 850px) {
+  .garagePanel {
+    padding-left: 1vw;
+    padding-right: max(1vw, env(safe-area-inset-right));
+  }
+  .garageHeading {
+    margin-top: 8px;
+  }
+  .garageHeading button,
+  .garageActions button {
+    font-size: 11px;
+    padding: 4px;
+  }
+  .garageActions button:last-child {
+    font-size: 13px;
+  }
+  .garage p,
+  .reference,
+  .paints label {
+    font-size: 11px;
+  }
+  .ratings {
+    margin-top: 10px;
+    gap: 5px;
+  }
+  .garage small {
+    margin: 5px 0;
+  }
+  .paints {
+    margin-top: 10px;
+  }
+  .garageActions {
+    padding-top: 4px;
+  }
+}
+@media (orientation: portrait) {
+  .garage {
+    grid-template-columns: 100%;
+    grid-template-rows: 40% 60%;
+  }
+  .garagePanel {
+    padding: 0 5vw;
+  }
+}
+
+@media (max-width: 640px) {
+  .garageHeading button {
+    max-width: 40%;
+    font-size: 10px;
+  }
+  .lineup button {
+    font-size: 9px;
+  }
+  .garagePanel {
+    min-width: 0;
+  }
+  .ratings > div {
+    font-size: 10px;
+  }
+}

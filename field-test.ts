@@ -15,6 +15,7 @@ for (const [run, level] of ([...levelsAI, "Normal"] as const).entries()) {
   race.advance(2000);
   field.tick(0, idle);
   assert.equal(field.racers.length, 8);
+  assert.equal(new Set(field.bots.map((bot) => bot.kart.model)).size, 5);
   assert(field.racers.every((r) => r.kart.speed === 0));
   const slides = new Set(),
     boosts = new Set();
@@ -140,3 +141,9 @@ for (const angle of [Math.PI, -Math.PI / 2]) {
   assert(field.bots[0].dnf);
   assert.equal(field.standings()[1].finish, null);
 }
+
+const heavy = spawn("Buhawi"),
+  light = spawn("Bagwis");
+light.x = 2;
+contact(heavy, light);
+assert(Math.abs(heavy.x) < light.x - 2);

@@ -202,3 +202,32 @@ assert(map.transform(k).endsWith("rotate(" + (k.yaw * 180) / Math.PI + ")"));
 reset(k);
 assert(track.some((p) => p.x === k.x && p.z === k.z));
 console.log("passed");
+
+// Compare identical inputs on the original straight with the default chassis.
+function sample(
+  model: Parameters<typeof spawn>[0],
+  speed = 0,
+  brake = false,
+  drifting = false,
+) {
+  const kart = spawn(model);
+  kart.speed = speed;
+  kart.fuel = 100;
+  kart.yaw = drifting ? 0.75 : 0;
+  step(kart, {
+    gas: true,
+    turn: drifting ? -1 : 1,
+    brake,
+    drift: drifting,
+    nitro: false,
+  });
+  return kart;
+}
+assert(sample("Buhawi").speed > sample("Agila").speed);
+assert(sample("Kidlat").speed < sample("Agila").speed);
+assert(sample("Bagwis").steer > sample("Agila").steer);
+assert(sample("Bagwis", 30, true).speed < sample("Agila", 30, true).speed);
+assert(
+  sample("Alon", 30, false, true).speed >
+    sample("Agila", 30, false, true).speed,
+);
