@@ -1,0 +1,43 @@
+import type { Kart, Input } from "./state";
+import { cfg as c, approach, clamp } from "./config";
+import { nearest } from "./track";
+import { collide } from "./collision";
+import { drift } from "./drift";
+import { nitro } from "./nitro";
+export function step(k: Kart, i: Input) {
+  const dt = c.dt,
+    road = nearest(k.x, k.z).distance < c.road;
+  k.steer = approach(k.steer, i.turn, dt * c.steerRate);
+  nitro(k, i.nitro, !!drift(k, i.drift, road));
+  const max = road ? (k.boost ? c.boostMax : c.max) : c.grass;
+  const target = i.brake ? -c.reverse : i.gas ? max : 0;
+  const accel =
+    k.speed * target < 0
+      ? c.brake
+      : k.speed > max
+        ? road
+          ? c.accel
+          : c.grassDrag
+        : !target
+          ? c.drag
+          : k.boost
+            ? c.boostAccel
+            : c.accel;
+  k.speed = approach(k.speed, target, dt * accel);
+  const rate = k.slide
+    ? c.slideYaw
+    : c.yaw + (c.highYaw - c.yaw) * clamp(Math.abs(k.speed) / c.max);
+  k.yaw += dt * k.steer * rate * clamp(k.speed / 7, -1, 1);
+  const slip = k.yaw - k.path;
+  // Counter-steering redirects momentum before the chassis fully aligns.
+  const correction = k.slide && slip * k.steer < 0 ? c.counter * k.steer : 0;
+  k.path += correction * dt + slip * (1 - Math.exp(-dt * k.grip));
+  k.speed = approach(
+    k.speed,
+    0,
+    dt * c.loss * Math.max(0, Math.abs(slip) - c.ideal),
+  );
+  k.x += Math.sin(k.path) * dt * k.speed;
+  k.z += Math.cos(k.path) * dt * k.speed;
+  collide(k);
+}

@@ -1,0 +1,24 @@
+import { Scene } from "@babylonjs/core/scene";
+import type { Engine } from "@babylonjs/core/Engines/engine";
+import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
+import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
+import { art } from "./art";
+import { vehicle } from "./kart";
+import { scenery } from "./scenery";
+import { chase } from "./camera";
+export function world(engine: Engine) {
+  const scene = new Scene(engine);
+  scene.clearColor = new Color4(0.32, 0.8, 1, 1);
+  scene.fogMode = Scene.FOGMODE_LINEAR;
+  scene.fogStart = 65;
+  scene.fogEnd = 260;
+  scene.fogColor = new Color3(0.65, 0.91, 1);
+  new HemisphericLight("sky", Vector3.Up(), scene).intensity = 0.81;
+  new DirectionalLight("sun", new Vector3(-0.6, -1, 0.4), scene).intensity =
+    0.77;
+  const make = art(scene);
+  scenery(make);
+  return { scene, draw: vehicle(make), camera: chase() };
+}
