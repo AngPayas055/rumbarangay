@@ -38,7 +38,7 @@ export function nearest(
   points: readonly { x: number; z: number; y?: number }[] = track,
 ) {
   let y = 0,
-    slope = 0;
+    fraction = 0;
   let best = Infinity,
     nx = 0,
     nz = 0,
@@ -48,9 +48,11 @@ export function nearest(
       b = points[(i + 1) % points.length],
       u = b.x - a.x,
       v = b.z - a.z;
+    const lengthSquared = u * u + v * v;
+    if (!lengthSquared) continue;
     const t = Math.min(
       1,
-      Math.max(0, ((x - a.x) * u + (z - a.z) * v) / (u * u + v)),
+      Math.max(0, ((x - a.x) * u + (z - a.z) * v) / lengthSquared),
     );
     const dx = x - a.x - u * t,
       dz = z - a.z - v * t,
@@ -59,13 +61,22 @@ export function nearest(
       best = q;
       const dy = (b.y ?? 0) - (a.y ?? 0);
       y = (a.y ?? 0) + t * dy;
-      slope = dy / Math.sqrt(u * u + v * v);
+      fraction = t;
       nx = dx;
       nz = dz;
       index = i;
     }
   }
   const distance = Math.sqrt(best);
+  // Match the road mesh for height, but blend vertex grades for continuous pitch.
+  function grade(i: number) {
+    const a = points[(i + points.length - 1) % points.length],
+      b = points[(i + 1) % points.length];
+    const rise = (b.y ?? 0) - (a.y ?? 0);
+    return rise ? rise / (Math.hypot(b.x - a.x, b.z - a.z) || 1) : 0;
+  }
+  const slope = points[index]?.y == null ? 0 :
+    grade(index) * (1 - fraction) + grade(index + 1) * fraction;
   return {
     y,
     slope,

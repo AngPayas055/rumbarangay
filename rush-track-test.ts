@@ -10,6 +10,16 @@ import { readBest, saveBest } from "./game/records";
 import geo from "./public/geo/juanico.json";
 const { points, grid, gates } = rush;
 const n = geo.spine.length - 1;
+for (let i = 0; i < points.length; i++) {
+  const a = points[i], b = points[(i + 1) % points.length];
+  if (a.y === b.y) continue;
+  const sample = (t: number) =>
+    nearest(a.x + t * (b.x - a.x), a.z + t * (b.z - a.z), points);
+  const mid = sample(0.5);
+  assert(mid.distance < 1e-8);
+  assert(Math.abs(mid.y - (a.y! + b.y!) / 2) < 1e-8);
+  assert(Math.abs(sample(0.999999).slope - sample(1).slope) < 1e-6);
+}
 assert(rush.length > 1500 && rush.length < 2000);
 assert(geo.bridgeLength > 500 && geo.bridgeLength < 700);
 for (let i = 0; i < n; i++) {
