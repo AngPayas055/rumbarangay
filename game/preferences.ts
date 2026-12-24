@@ -1,0 +1,33 @@
+import { create } from "zustand";
+export const levels = ["Auto", "Low", "Medium", "High"] as const;
+type Options = {
+  quality: (typeof levels)[number];
+  auto: boolean;
+  showFPS: boolean;
+};
+export const preferences = create<Options>(() => ({
+  quality: "Auto",
+  auto: false,
+  showFPS: false,
+}));
+const key = "rumbarangay.settings";
+export function loadSettings() {
+  try {
+    const data = JSON.parse(localStorage.getItem(key) || "{}");
+    preferences.setState({
+      quality: levels.includes(data.quality) ? data.quality : "Auto",
+      auto: data.auto === true,
+      showFPS: data.showFPS === true,
+    });
+  } catch {
+    /* Storage may be disabled. */
+  }
+}
+export function update(change: Partial<Options>) {
+  preferences.setState(change);
+  try {
+    localStorage.setItem(key, JSON.stringify(preferences.getState()));
+  } catch {
+    /* Apply for this session only. */
+  }
+}

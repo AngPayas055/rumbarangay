@@ -1,88 +1,173 @@
 ﻿"use client";
-import { useEffect, useRef } from "react";
-import { useHud, action } from "../game/input";
+import { useEffect, useRef, useState } from "react";
+import { useHud } from "../game/input";
 import { Mobile } from "./mobile";
+import { Menu, Toolbar } from "./menu";
+import { preferences } from "../game/preferences";
 export default function Game() {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [error, setError] = useState("");
   useEffect(() => {
     let active = true,
       dispose: (() => void) | undefined;
-    import("../game/engine").then((m) => {
-      if (active) dispose = m.start(canvas.current!);
+    useHud.setState({ ready: false, recovering: false });
+    const timeout = window.setTimeout(
+      () => fail("The circuit took too long to load."),
+      30000,
+    );
+    const unsubscribe = useHud.subscribe(({ ready }) => {
+      if (ready) window.clearTimeout(timeout);
     });
-    return () => {
+    function cleanup() {
+      if (!active) return;
       active = false;
+      window.clearTimeout(timeout);
+      unsubscribe();
       dispose?.();
-    };
+    }
+    function fail(message: string, cause?: unknown) {
+      if (!active) return;
+      if (cause) console.error("Circuit startup or rendering failed", cause);
+      setError(message);
+      cleanup();
+    }
+    async function launch() {
+      const target = canvas.current!;
+      const supported = ["webgl2", "webgl", "experimental-webgl"].some(
+        (type) => {
+          for (const options of [{ antialias: true, stencil: true }, {}]) {
+            try {
+              if (target.getContext(type, options)) return true;
+            } catch {
+              /* Try simpler attributes or the next context. */
+            }
+          }
+          return false;
+        },
+      );
+      if (!supported) return fail("WebGL could not start on this device.");
+      const { start } = await import("../game/engine");
+      if (active)
+        dispose = start(canvas.current!, (e) =>
+          fail("The circuit could not be rendered.", e),
+        );
+    }
+    void Promise.resolve()
+      .then(() => (active ? launch() : undefined))
+      .catch((e) => fail("The game could not start.", e));
+    return cleanup;
   }, []);
-  const { kart: k, paused, touch, debug, fps, ready } = useHud();
+  const showFPS = preferences((s) => s.showFPS);
+  const {
+    portrait,
+    recovering,
+    kart: k,
+    paused,
+    touch,
+    debug,
+    fps,
+    ready,
+  } = useHud();
+  if (error)
+    return (
+      <main className="startup-error">
+        <div role="alert">
+          <strong>RUMBARANGAY</strong>
+          <h1>{error}</h1>
+          <ul>
+            <li>
+              Check your internet connection and close other games or tabs.
+            </li>
+            <li>
+              Enable graphics acceleration in your browser settings, then
+              restart the browser.
+            </li>
+            <li>
+              Update your browser and graphics drivers, or try another
+              WebGL-compatible browser or device.
+            </li>
+          </ul>
+          <button onClick={() => window.location.reload()}>Retry</button>
+        </div>
+      </main>
+    );
   const angle = Math.round((k.yaw - k.path) * 57.296);
   return (
-    <main className={"fixed inset-0 select-none " + (touch ? "mobile" : "")}>
+    <main
+      onContextMenu={(e) => e.preventDefault()}
+      className={"game fixed inset-0 select-none " + (touch ? "mobile" : "")}
+    >
       <canvas className="w-full h-full" ref={canvas} />
-      {(k.boost || k.speed > 40) && <div className="rush" />}
-      <header>
-        <strong>▰▰▰</strong> RUMBARANGGAY <small>01　/　PRACTICE CIRCUIT</small>
-      </header>
-      <button
-        aria-label="Pause"
-        className="pause"
-        onClick={() => action("Escape")}
-      >
-        Ⅱ
-      </button>
-      <section>
-        <b>{Math.round(Math.abs(k.speed) * 3.6)}</b> {k.speed < 0 ? "R · " : ""}
-        KM/H
-        <div className="flex justify-between">
-          <span>⚡ NITRO</span>
-          {Math.floor(k.fuel)}%
+      <div className="hud tools" hidden={portrait || paused || recovering}>
+        <Toolbar touch={touch} />
+      </div>
+      {portrait ? (
+        <div className="rotate">
+          <i />
+          Rotate your device to landscape
         </div>
-        <div className="bar">
-          <div style={{ width: k.fuel + "%" }} />
+      ) : recovering ? (
+        <div className="rotate">Restoring graphics...</div>
+      ) : paused ? (
+        <Menu />
+      ) : (
+        <div className="hud">
+          {(k.boost || k.speed > 40) && <div className="rush" />}
+          <header>
+            <strong>▰▰▰</strong> RUMBARANGAY{" "}
+            <small>01　/　PRACTICE CIRCUIT</small>
+          </header>
+
+          <section>
+            {showFPS && <em>{fps} FPS</em>}
+            <b>{Math.round(Math.abs(k.speed) * 3.6)}</b>{" "}
+            {k.speed < 0 ? "R · " : ""}
+            KM/H
+            <div className="flex justify-between">
+              <span>⚡ NITRO</span>
+              {Math.floor(k.fuel)}%
+            </div>
+            <div className="bar">
+              <div style={{ width: k.fuel + "%" }} />
+            </div>
+          </section>
+          {!touch && (
+            <footer>
+              WASD　 DRIVE　　 SPACE　 DRIFT　　 SHIFT　 NITRO　　 R　 RESET　　
+              C　 CAMERA　　 F　 STATS
+            </footer>
+          )}
+          {touch && <Mobile />}
+          {debug && (
+            <pre>
+              FPS {fps}　 V {(Math.sin(k.path) * k.speed).toFixed(1)},{" "}
+              {(Math.cos(k.path) * k.speed).toFixed(1)} m/s
+              <br />
+              ANGLE {angle}°　 STEER {k.steer.toFixed(2)}
+              <br />
+              GRIP {k.grip.toFixed(2)}　 DRIFT {String(k.slide)}
+            </pre>
+          )}
+          <output>
+            {!ready
+              ? "LOADING CIRCUIT…"
+              : k.boost
+                ? "NITRO!"
+                : k.slide
+                  ? (k.chain
+                      ? "CHAIN!"
+                      : Math.abs(angle) > 45
+                        ? "COUNTERSTEER"
+                        : k.quality > 0.55
+                          ? "CLEAN DRIFT"
+                          : "DRIFT") +
+                    "　" +
+                    Math.abs(angle) +
+                    "°"
+                  : ""}
+          </output>
         </div>
-      </section>
-      {!touch && (
-        <footer>
-          WASD　 DRIVE　　 SPACE　 DRIFT　　 SHIFT　 NITRO　　 R　 RESET　　 C　
-          CAMERA　　 F　 STATS
-        </footer>
-      )}
-      {touch && <Mobile />}
-      {debug && (
-        <pre>
-          FPS {fps}　 V {(Math.sin(k.path) * k.speed).toFixed(1)},{" "}
-          {(Math.cos(k.path) * k.speed).toFixed(1)} m/s
-          <br />
-          ANGLE {angle}°　 STEER {k.steer.toFixed(2)}
-          <br />
-          GRIP {k.grip.toFixed(2)}　 DRIFT {String(k.slide)}
-        </pre>
-      )}
-      <output>
-        {!ready
-          ? "LOADING CIRCUIT…"
-          : k.boost
-            ? "NITRO!"
-            : k.slide
-              ? (k.chain
-                  ? "CHAIN!"
-                  : Math.abs(angle) > 45
-                    ? "COUNTERSTEER"
-                    : k.quality > 0.55
-                      ? "CLEAN DRIFT"
-                      : "DRIFT") +
-                "　" +
-                Math.abs(angle) +
-                "°"
-              : ""}
-      </output>
-      {paused && (
-        <article>
-          PAUSED<button onClick={() => action("Escape")}>▶ RESUME</button>
-        </article>
-      )}
-      <div className="rotate">↻　Rotate your device to landscape</div>
+      )}{" "}
     </main>
   );
 }

@@ -1,4 +1,4 @@
-import { chromium } from "@playwright/test";
+﻿import { chromium } from "@playwright/test";
 const b = await chromium.launch({
   channel: "msedge",
   args: ["--enable-unsafe-swiftshader"],
@@ -10,21 +10,27 @@ try {
   });
   p.on("pageerror", console.error);
   p.on("console", (m) => console.log(m.text().slice(0, 180)));
-  await p.goto("http://localhost:3041");
+  await p.goto(process.env.GAME_URL || "http://localhost:3041");
   await p.waitForTimeout(2200);
   console.log(await p.locator("body").innerText());
   await p.screenshot({ path: "view.jpg" });
   const c = await p.context().newCDPSession(p);
   const send = (type, touchPoints) =>
     c.send("Input.dispatchTouchEvent", { type, touchPoints });
-  const gas = { x: 725, y: 380, id: 1 };
+  async function point(code, id) {
+    const rect = await p.locator('[data-code="' + code + '"]').boundingBox();
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, id };
+  }
+  const gas = await point("KeyW", 1);
   await send("touchStart", [gas]);
   await p.waitForTimeout(1900);
   await send("touchStart", [
     gas,
-    { x: 85, y: 380, id: 2 },
-    { x: 115, y: 290, id: 3 },
+    await point("KeyA", 2),
+    await point("Space", 3),
+    await point("ShiftLeft", 4),
   ]);
+  if ((await p.locator("[data-held]").count()) !== 4) throw Error("multitouch");
   await p.waitForFunction(
     () => document.querySelector("output").innerText.includes("DRIFT"),
     null,

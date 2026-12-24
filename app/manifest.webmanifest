@@ -1,0 +1,22 @@
+{
+  "name": "Rumbarangay",
+  "short_name": "Rumbarangay",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#10203b",
+  "theme_color": "#10203b",
+  "icons": [
+    {
+      "src": "/kart-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/kart-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

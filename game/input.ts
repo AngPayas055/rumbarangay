@@ -1,8 +1,11 @@
+import { preferences } from "./preferences";
 import { create } from "zustand";
 import { spawn } from "./state";
 export const useHud = create(() => ({
   kart: spawn(),
   paused: false,
+  portrait: false,
+  recovering: false,
   debug: false,
   far: false,
   touch: false,
@@ -11,11 +14,19 @@ export const useHud = create(() => ({
 }));
 const keys = new Set<string>();
 export const fingers = new Map<number, string>();
+export function clearInput() {
+  keys.clear();
+  fingers.clear();
+  resetRequested = false;
+  document
+    .querySelectorAll("[data-held]")
+    .forEach((el) => el.removeAttribute("data-held"));
+}
 export function action(code: string) {
   const s = useHud.getState();
+  if (s.portrait || s.recovering) return;
   if (code === "Escape") {
-    keys.clear();
-    fingers.clear();
+    clearInput();
     useHud.setState({ paused: !s.paused });
   }
   if (code === "KeyC") useHud.setState({ far: !s.far });
@@ -32,7 +43,7 @@ export function input() {
   const has = (a: string, b = "") =>
     keys.has(a) || keys.has(b) || Array.from(fingers.values()).includes(a);
   return {
-    gas: has("KeyW", "ArrowUp"),
+    gas: preferences.getState().auto || has("KeyW", "ArrowUp"),
     brake: has("KeyS", "ArrowDown"),
     turn: +has("KeyD", "ArrowRight") - +has("KeyA", "ArrowLeft"),
     drift: has("Space"),
@@ -46,6 +57,31 @@ export function listen() {
   });
   const abort = new AbortController(),
     options = { signal: abort.signal };
+  const orientation = matchMedia("(orientation: portrait)");
+  function rotate() {
+    clearInput();
+    useHud.setState({
+      portrait:
+        orientation.matches &&
+        (navigator.maxTouchPoints > 0 ||
+          matchMedia("(any-pointer: coarse)").matches),
+    });
+  }
+  rotate();
+  orientation.addEventListener("change", rotate, options);
+  screen.orientation?.addEventListener?.("change", rotate, options);
+  window.addEventListener("orientationchange", rotate, options);
+  function blur() {
+    clearInput();
+    if (!useHud.getState().portrait) useHud.setState({ paused: true });
+  }
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (document.hidden) blur();
+    },
+    options,
+  );
   window.addEventListener(
     "keydown",
     (e) => {
@@ -58,9 +94,12 @@ export function listen() {
         )
       )
         return;
+      const s = useHud.getState();
+      if (s.portrait || s.recovering || (s.paused && e.code !== "Escape"))
+        return;
       e.preventDefault();
       if (e.repeat) return;
-      useHud.setState({ touch: false });
+      if (e.code !== "Escape") useHud.setState({ touch: false });
       fingers.clear();
       keys.add(e.code);
       action(e.code);
@@ -75,16 +114,9 @@ export function listen() {
     },
     options,
   );
-  window.addEventListener(
-    "blur",
-    () => {
-      if (!useHud.getState().paused) action("Escape");
-    },
-    options,
-  );
+  window.addEventListener("blur", blur, options);
   return () => {
     abort.abort();
-    keys.clear();
-    fingers.clear();
+    clearInput();
   };
 }
