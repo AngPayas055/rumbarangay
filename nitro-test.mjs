@@ -40,6 +40,8 @@ try {
     expect(before).toBeGreaterThanOrEqual(6);
     await key.down("w");
     await expect(speed).toHaveText("166", { timeout: 7500 });
+    const atActivation = await fuel();
+    expect(atActivation).toBeGreaterThan(before);
     const c = await p.context().newCDPSession(p);
     if (touch) {
       await p.touchscreen.tap(420, 170);
@@ -64,7 +66,7 @@ try {
       await fuel(),
       "remaining",
     );
-    expect(await fuel()).toBeLessThan(before);
+    await expect.poll(fuel).toBeLessThan(atActivation);
     await p.close();
   }
 } finally {

@@ -23,15 +23,28 @@ export const cfg = {
   ideal: 0.48,
   over: 0.8,
   loss: 35,
-  charge: 28,
+  // [lower speed in km/h, percentage points per second]
+  passiveRates: [
+    [30, 0.5],
+    [60, 1],
+    [100, 1.5],
+    [140, 2],
+  ] as const,
+  rampKmh: 2,
+  // [minimum drift quality, percentage points per second]
+  driftRates: [
+    [0, 2],
+    [0.3, 5],
+    [0.55, 8],
+    [0.8, 12],
+  ] as const,
+  chainQualityBonus: 0.15,
   warmup: 0.46,
   chainWindow: 0.74,
-  bonus: 7,
   boostMax: 220 / 3.6, // m/s
   boostMultiplier: 1.5,
   boostSeconds: 3,
   fuelCapacity: 100,
-  chargeSpeedRange: 20,
   minFuel: 6,
   recovery: 2,
   bounce: 0.52,

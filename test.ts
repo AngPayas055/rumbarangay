@@ -1,3 +1,4 @@
+import { regenerate } from "./game/nitro";
 import assert from "node:assert/strict";
 import { step } from "./game/physics";
 import { spawn } from "./game/state";
@@ -33,13 +34,16 @@ Object.assign(k, spawn());
 k.fuel = 100;
 reset(k);
 run(380, 0, false, true, false, true);
-assert(k.speed > cfg.max && k.fuel === 0);
+assert(k.speed > cfg.max && !k.boost && k.fuel < 0.5);
 Object.assign(k, spawn(), { speed: 30 });
 for (let i = 0; i < 20; i++) {
   run(10, 0, true);
   run(1);
 }
-assert.equal(k.fuel, 0);
+const tapped = k.fuel;
+Object.assign(k, spawn(), { speed: 30 });
+run(220);
+assert.equal(k.fuel, tapped);
 Object.assign(k, spawn(), { speed: 40, yaw: Math.PI / 2, path: Math.PI / 2 });
 run(100);
 assert(
@@ -63,18 +67,23 @@ for (const speed of [3, 25, cfg.max]) {
 }
 for (const fuel of [0, cfg.minFuel - 0.01]) {
   Object.assign(k, spawn(), { speed: cfg.max, fuel });
-  run(60, 0, false, true, false, true);
-  assert(!k.boost && k.speed === cfg.max && k.fuel === fuel);
+  run(1, 0, false, true, false, true);
+  assert(!k.boost && k.speed === cfg.max && k.fuel > fuel);
 }
 Object.assign(k, spawn(), { speed: 5, fuel: cfg.fuelCapacity });
 run(Math.round(3 / cfg.dt), 0, false, true, false, true);
 assert(k.boost && k.fuel < 1e-8 && k.speed === cfg.boostMax);
 run(2, 0, false, true, false, true);
-assert(!k.boost && k.fuel === 0 && k.speed > cfg.max && k.speed < cfg.boostMax);
+assert(
+  !k.boost &&
+    k.fuel <= 2 * cfg.dt + 1e-8 &&
+    k.speed > cfg.max &&
+    k.speed < cfg.boostMax,
+);
 assert(cfg.boostMax - k.speed <= 2 * cfg.drag * cfg.dt + 1e-9);
 Object.assign(k, spawn(), { speed: cfg.max, fuel: cfg.minFuel });
 run(1, 0, false, true, true, true);
-assert(!k.boost && k.fuel === cfg.minFuel && k.speed < cfg.max);
+assert(!k.boost && k.fuel >= cfg.minFuel && k.speed < cfg.max);
 run(12, 1, true, true, false, true);
 assert(k.boost && k.slide && k.speed > cfg.max);
 Object.assign(k, spawn(), {
@@ -89,4 +98,67 @@ assert(
     k.speed < cfg.max &&
     nearest(k.x, k.z).distance <= cfg.wall - cfg.radius + 0.01,
 );
+
+function close(actual: number, expected: number) {
+  assert(Math.abs(actual - expected) < 1e-8, actual + " vs " + expected);
+}
+for (const [speed, expected] of [
+  [-35, 0],
+  [0, 0],
+  [29, 0],
+  [30, 0],
+  [31, 0.25],
+  [45, 0.5],
+  [80, 1],
+  [120, 1.5],
+  [155, 2],
+]) {
+  Object.assign(k, spawn(), { speed: speed / 3.6 });
+  for (let i = 0; i < 120; i++) regenerate(k, k.speed * cfg.dt);
+  close(k.fuel, expected);
+}
+for (const [quality, expected] of [
+  [0.1, 2],
+  [0.35, 5],
+  [0.6, 8],
+  [0.9, 12],
+]) {
+  Object.assign(k, spawn(), { speed: 45, slide: true, time: 1, quality });
+  for (let i = 0; i < 120; i++) regenerate(k, 45 * cfg.dt);
+  close(k.fuel, expected);
+}
+Object.assign(k, spawn(), {
+  speed: 45,
+  slide: true,
+  time: 1,
+  quality: 0.7,
+  chain: 0.3,
+});
+regenerate(k, 45 * cfg.dt);
+close(k.fuel, 12 * cfg.dt);
+k.fuel = 99.99;
+regenerate(k, 45 * cfg.dt);
+close(k.fuel, 100);
+k.fuel = 0;
+regenerate(k, 0);
+close(k.fuel, 0);
+k.stuck = 0.1;
+regenerate(k, 45 * cfg.dt);
+close(k.fuel, 0);
+Object.assign(k, spawn(), { speed: cfg.max });
+run(120, 0, false, false);
+close(k.fuel, 2);
+Object.assign(k, spawn(), { speed: cfg.max, fuel: 100 });
+run(120, 0, false, true, false, true);
+close(k.fuel, 100 - 100 / 3);
+Object.assign(k, spawn(), {
+  speed: cfg.max,
+  yaw: Math.PI / 2,
+  path: Math.PI / 2,
+});
+run(45);
+assert(k.stuck > 0);
+const impact = k.fuel;
+run(100);
+close(k.fuel, impact);
 console.log("passed");
