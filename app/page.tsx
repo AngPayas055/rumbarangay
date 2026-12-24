@@ -1,5 +1,6 @@
 ﻿"use client";
 import { useEffect, useRef, useState } from "react";
+import { cfg } from "../game/config";
 import { useHud } from "../game/input";
 import { Mobile } from "./mobile";
 import { Menu, Toolbar } from "./menu";
@@ -59,6 +60,7 @@ export default function Game() {
   }, []);
   const showFPS = preferences((s) => s.showFPS);
   const {
+    nitroHeld,
     recommend,
     portrait,
     recovering,
@@ -128,7 +130,11 @@ export default function Game() {
             {k.speed < 0 ? "R · " : ""}
             KM/H
             <div className="flex justify-between">
-              <span>⚡ NITRO</span>
+              <span>
+                {nitroHeld && !k.boost && k.fuel < cfg.minFuel
+                  ? "NEED " + cfg.minFuel + "%"
+                  : "\u26a1 NITRO"}
+              </span>
               {Math.floor(k.fuel)}%
             </div>
             <div className="bar">

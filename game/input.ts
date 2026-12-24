@@ -12,6 +12,7 @@ export const useHud = create(() => ({
   far: false,
   touch: false,
   fps: 0,
+  nitroHeld: false,
   ready: false,
 }));
 const keys = new Set<string>();
@@ -49,7 +50,7 @@ export function input() {
     brake: has("KeyS", "ArrowDown"),
     turn: +has("KeyD", "ArrowRight") - +has("KeyA", "ArrowLeft"),
     drift: has("Space"),
-    nitro: has("ShiftLeft"),
+    nitro: has("ShiftLeft", "ShiftRight"),
   };
 }
 export function listen() {
@@ -93,7 +94,7 @@ export function listen() {
         e.ctrlKey ||
         e.altKey ||
         e.metaKey ||
-        !/^(Key[WASDRCF]|Arrow(Up|Down|Right|Left)|Space|ShiftLeft|Escape)$/.test(
+        !/^(Key[WASDRCF]|Arrow(Up|Down|Right|Left)|Space|ShiftLeft|ShiftRight|Escape)$/.test(
           e.code,
         )
       )

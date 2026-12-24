@@ -8,20 +8,21 @@ export function step(k: Kart, i: Input) {
   const dt = c.dt,
     road = nearest(k.x, k.z).distance < c.road;
   k.steer = approach(k.steer, i.turn, dt * c.steerRate);
-  nitro(k, i.nitro, !!drift(k, i.drift, road));
+  nitro(k, i.nitro && !i.brake, !!drift(k, i.drift, road));
   const max = road ? (k.boost ? c.boostMax : c.max) : c.grass;
-  const target = i.brake ? -c.reverse : i.gas ? max : 0;
+  // Boost supplies forward thrust even when a thumb moves from gas to nitro.
+  const target = i.brake ? -c.reverse : i.gas || k.boost ? max : 0;
   const accel =
     k.speed * target < 0
       ? c.brake
       : k.speed > max
         ? road
-          ? c.accel
+          ? c.drag
           : c.grassDrag
         : !target
           ? c.drag
           : k.boost
-            ? c.boostAccel
+            ? c.accel * c.boostMultiplier
             : c.accel;
   k.speed = approach(k.speed, target, dt * accel);
   const rate = k.slide

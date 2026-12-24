@@ -93,6 +93,7 @@ export function start(
           last = performance.now();
           useHud.setState({
             kart: { ...k },
+            nitroHeld: controls.nitro,
             fps: Math.round(engine.getFps()),
             ready: useHud.getState().ready || scene.isReady(),
           });
