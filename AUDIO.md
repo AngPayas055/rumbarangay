@@ -5,13 +5,13 @@ individual effects. Preferences are stored in `rumbarangay.settings` on this
 device. Environmental effects control the moving water texture and the ocean
 and tropical sound beds. The ambience slider also controls high-speed wind.
 
-## Adding the original soundtrack
+## Original soundtrack
 
-Music is optional. The three empty entries in `soundtrack` in `game/audio.ts`
-make no requests. Put the project-authorized, loop-ready tracks under
-`public/audio/music/` and set each available entry to its public URL.
+Music defaults to 35% for new players. Saved mixer settings take precedence.
+The mixer fades out each theme before starting the next and blends the first
+50 ms into the tail at decode time. Repeat playback skips the blended intro.
 
-| Entry | Suggested URL | When it plays |
+| Entry | URL | When it plays |
 | --- | --- | --- |
 | menu | `/audio/music/menu.mp3` | Course and mode selection |
 | racing | `/audio/music/racing.mp3` | Countdown and driving, quieter during pause |
@@ -26,8 +26,7 @@ browser. Missing files leave that channel silent.
 
 These original nonmusical effects were generated with OpenAI Sound for
 Rumbarangay and edited into 24 kHz mono PCM WAV files. The sustained clips
-have overlapping fades at their loop boundaries. No commercial game recordings
-or soundtrack files are included.
+have overlapping fades at their loop boundaries. The MP3 tracks above are the original Rumbarangay soundtrack.
 
 | WAV filenames in `public/audio` | Purpose |
 | --- | --- |

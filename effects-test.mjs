@@ -10,6 +10,7 @@ try {
   p.on("dialog", (d) => d.accept());
   await p.addInitScript(() => {
     const report = (window.monitor = {
+      music: [],
       contexts: 0,
       active: 0,
       decoded: 0,
@@ -36,6 +37,16 @@ try {
         const source = super.createBufferSource(),
           start = source.start.bind(source);
         source.start = (...args) => {
+          const duration = source.buffer.duration;
+          if (duration >= 30) {
+            report.music.push([duration, source.loop, source.loopStart]);
+            source.addEventListener("ended", () => {
+              report.music.splice(
+                report.music.findIndex(([d]) => d === duration),
+                1,
+              );
+            });
+          }
           report.starts++;
           report.active++;
           report.peak = Math.max(report.peak, report.active);
@@ -58,8 +69,14 @@ try {
   ).toBeVisible();
   expect((await stats()).contexts).toBe(0);
   await click("San Juanico Rush");
-  await p.waitForFunction(() => window.monitor.decoded === 16);
+  await p.waitForFunction(() => window.monitor.decoded === 17);
+  const checkMusic = async (duration) =>
+    expect
+      .poll(async () => (await stats()).music)
+      .toEqual([[duration, true, 0.05]]);
+  await checkMusic(60);
   await click("Quick Race");
+  await checkMusic(120);
   await expect(p.locator(".lights")).toHaveText("GO!", { timeout: 15000 });
   expect((await stats()).stereo).toBe(3);
   await p.keyboard.down("w");
@@ -79,8 +96,10 @@ try {
   await p.keyboard.up("w");
   await click("Pause");
   await p.waitForTimeout(400);
-  expect((await stats()).active).toBe(0);
+  expect((await stats()).active).toBe(1);
   await p.getByText("Audio & effects", { exact: true }).click();
+  await expect(p.getByRole("slider", { name: "Music" })).toHaveValue("35");
+  await p.getByRole("slider", { name: "Music" }).fill("23");
   await p.getByLabel("Mute audio").check();
   await p.getByRole("slider", { name: "Engine" }).fill("29");
   await p.getByLabel("Camera shake").uncheck();
@@ -93,12 +112,14 @@ try {
   await click("Pause");
   await click("Main Menu");
   await p.waitForTimeout(400);
-  expect((await stats()).active).toBe(0);
+  expect((await stats()).active).toBe(1);
+  await checkMusic(60);
   console.log("Audio voices", await stats());
   await p.reload();
   await click("Practice");
   await click("Pause");
   await p.getByText("Audio & effects", { exact: true }).click();
+  await expect(p.getByRole("slider", { name: "Music" })).toHaveValue("23");
   await expect(p.getByLabel("Mute audio")).toBeChecked();
   await expect(p.getByRole("slider", { name: "Engine" })).toHaveValue("29");
   await expect(p.getByLabel("Speed lines")).not.toBeChecked();

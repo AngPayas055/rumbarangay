@@ -5,12 +5,28 @@ import type { Race } from "./race";
 import type { Kart, Input } from "./state";
 
 type Theme = "menu" | "racing" | "results";
-// Empty slots are intentional. Supply project-owned URLs when available.
 export const soundtrack: Record<Theme, string> = {
-  menu: "",
-  racing: "",
-  results: "",
+  menu: "/audio/music/menu.mp3",
+  racing: "/audio/music/racing.mp3",
+  results: "/audio/music/results.mp3",
 };
+// Blend once at decode time so each theme needs just one looping source.
+function blendLoop(buffer: AudioBuffer) {
+  const frames = Math.min(
+    Math.round(buffer.sampleRate * 0.05),
+    Math.floor(buffer.length / 2),
+  );
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    const samples = buffer.getChannelData(channel);
+    for (let i = 0; i < frames; i++) {
+      const tail = samples.length - frames + i;
+      const weight = i / frames;
+      samples[tail] += (samples[i] - samples[tail]) * weight;
+    }
+  }
+  return frames / buffer.sampleRate;
+}
+
 const clips = [
   "motor",
   "power",
@@ -50,6 +66,9 @@ export class GameAudio {
   private unsubscribe: () => void;
   private theme?: Theme;
   private music?: Voice;
+  private musicStart = 0;
+  private loopStarts = new Map<string, number>();
+  private loading = new Set<string>();
   private run?: number[];
   private phase = "";
   private light = -1;
@@ -116,6 +135,8 @@ export class GameAudio {
     if (this.ctx.state === "suspended") void this.ctx.resume().catch(() => {});
   };
   private async load(key: string, url: string) {
+    if (this.loading.has(key)) return;
+    this.loading.add(key);
     try {
       const response = await fetch(url, { signal: this.abort.signal });
       if (!response.ok || !this.ctx) return;
@@ -123,12 +144,15 @@ export class GameAudio {
         await response.arrayBuffer(),
       );
       if (!this.abort.signal.aborted) {
+        if (key in soundtrack) this.loopStarts.set(key, blendLoop(buffer));
         this.buffers.set(key, buffer);
         if (key === "click" && performance.now() - this.clickAt < 240)
           this.shot("click", 0.36);
       }
     } catch {
       /* Missing assets or restricted audio must not interrupt gameplay. */
+    } finally {
+      this.loading.delete(key);
     }
   }
   private mix = () => {
@@ -207,7 +231,11 @@ export class GameAudio {
   }
   private themeFor(theme: Theme, paused: boolean) {
     if (theme !== this.theme) {
-      if (this.music) this.stop(this.music, 1.2);
+      if (this.music) {
+        // Finish fading out before the next track can become audible.
+        this.musicStart = this.now + 0.25;
+        this.stop(this.music, 0.25);
+      }
       this.music = undefined;
       this.theme = theme;
       const url = soundtrack[theme];
@@ -216,9 +244,15 @@ export class GameAudio {
     if (!soundtrack[theme]) return;
     if (!this.music) {
       this.music = this.voice(theme, "music", true);
-      this.music?.source.start();
+      if (!this.music) return;
+      this.music.source.loopStart = this.loopStarts.get(theme) ?? 0;
+      this.music.source.start(Math.max(this.now, this.musicStart));
     }
-    this.music?.gain.gain.setTargetAtTime(paused ? 0.1 : 0.52, this.now, 0.35);
+    this.music.gain.gain.setTargetAtTime(
+      paused ? 0.08 : theme === "racing" ? 0.36 : 0.52,
+      Math.max(this.now, this.musicStart),
+      0.16,
+    );
   }
   private reset(fresh = true) {
     for (const v of this.loops.values()) this.stop(v);
@@ -284,6 +318,7 @@ export class GameAudio {
     if (this.run !== r.splits) {
       this.reset();
       this.run = r.splits;
+      if (this.theme === "racing") this.theme = undefined;
       this.lastUpdate = -1;
     }
     const changed = this.phase !== r.phase;

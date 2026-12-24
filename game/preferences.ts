@@ -3,7 +3,7 @@ import { create } from "zustand";
 export const levels = ["Auto", "Low", "Medium", "High"] as const;
 export const volumes = {
   master: 75,
-  music: 40,
+  music: 35,
   effects: 70,
   engine: 55,
   ambience: 35,
