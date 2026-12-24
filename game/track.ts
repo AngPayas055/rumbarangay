@@ -59,3 +59,5 @@ export function nearest(x: number, z: number) {
   const distance = Math.sqrt(best);
   return { distance, x: nx / (distance || 1), z: nz / (distance || 1), index };
 }
+
+export const startLine = { x: 0, z: -37, yaw: 0 };

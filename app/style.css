@@ -487,3 +487,22 @@ nav .fs-highlight {
     box-shadow: 0 0 13px #ffdc3699;
   }
 }
+
+.minimap {
+  position: absolute;
+  right: 1%;
+  top: calc(2% + 54px);
+  width: clamp(180px, 15vw, 220px);
+  max-width: max(0px, calc(92dvh - 226px));
+  aspect-ratio: 1;
+  border: 1px solid #ffffff45;
+  border-radius: 14%;
+  background: #081832cb;
+  box-shadow: 0 4px 15px #03112433;
+  pointer-events: none;
+}
+.mobile .minimap {
+  width: clamp(90px, 28dvh, 130px);
+  max-width: none;
+  max-height: calc(94% - 72px - 2 * var(--size));
+}

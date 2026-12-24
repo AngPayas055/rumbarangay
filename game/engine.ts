@@ -10,6 +10,7 @@ import { step } from "./physics";
 export function start(
   canvas: HTMLCanvasElement,
   onError: (error: unknown) => void,
+  onPose: (kart: Readonly<ReturnType<typeof spawn>>) => void,
 ) {
   loadSettings();
   const engine = new Engine(canvas, true);
@@ -86,6 +87,7 @@ export function start(
           step(k, controls);
           acc -= cfg.dt;
         }
+        onPose(k);
         draw(k, paused ? 0 : dt);
         camera(k, far, dt);
         scene.render();

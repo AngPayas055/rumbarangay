@@ -5,7 +5,10 @@ import { useHud } from "../game/input";
 import { Mobile } from "./mobile";
 import { Menu, Toolbar } from "./menu";
 import { preferences } from "../game/preferences";
+import { Minimap, type MarkerUpdate } from "./minimap";
 export default function Game() {
+  const marker = useRef<MarkerUpdate>(null);
+  const showMap = preferences((s) => s.showMap);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -49,8 +52,10 @@ export default function Game() {
       if (!supported) return fail("WebGL could not start on this device.");
       const { start } = await import("../game/engine");
       if (active)
-        dispose = start(canvas.current!, (e) =>
-          fail("The circuit could not be rendered.", e),
+        dispose = start(
+          canvas.current!,
+          (e) => fail("The circuit could not be rendered.", e),
+          (k) => marker.current?.(k),
         );
     }
     void Promise.resolve()
@@ -118,6 +123,7 @@ export default function Game() {
         <Menu />
       ) : (
         <div className="hud">
+          {showMap && ready && <Minimap ref={marker} />}
           {(k.boost || k.speed > 40) && <div className="rush" />}
           <header>
             <strong>▰▰▰</strong> RUMBARANGAY{" "}

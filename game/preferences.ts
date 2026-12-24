@@ -4,11 +4,13 @@ type Options = {
   quality: (typeof levels)[number];
   auto: boolean;
   showFPS: boolean;
+  showMap: boolean;
 };
 export const preferences = create<Options>(() => ({
   quality: "Auto",
   auto: false,
   showFPS: false,
+  showMap: true,
 }));
 const key = "rumbarangay.settings";
 export function loadSettings() {
@@ -18,6 +20,7 @@ export function loadSettings() {
       quality: levels.includes(data.quality) ? data.quality : "Auto",
       auto: data.auto === true,
       showFPS: data.showFPS === true,
+      showMap: data.showMap !== false,
     });
   } catch {
     /* Storage may be disabled. */

@@ -42,10 +42,11 @@ try {
   ]) {
     await size(w, h);
     await expect(p.locator(".pad")).toHaveCount(6);
+    await expect(p.locator(".minimap")).toBeVisible();
     expect(
       await p.evaluate(() => {
         const boxes = Array.from(
-          document.querySelectorAll("button,section"),
+          document.querySelectorAll("button,section,.minimap"),
           (el) => el.getBoundingClientRect(),
         );
         return boxes.every(
@@ -69,6 +70,7 @@ try {
   console.log("Layouts passed");
   await button("Enter fullscreen").click();
   await expect(button("Exit fullscreen")).toBeVisible();
+  await expect(p.locator(".minimap")).toBeVisible();
   await button("Pause").click();
   await button(/RESUME/).click();
   await button("Exit fullscreen").click();
@@ -89,6 +91,7 @@ try {
     await size(390, 844);
     await expect(p.locator(".rotate")).toBeVisible();
     await expect(p.locator(".pad")).toHaveCount(0);
+    await expect(p.locator(".minimap")).toHaveCount(0);
     await size(844, 390);
   };
   await portrait();
@@ -101,12 +104,14 @@ try {
   await expect
     .poll(() => p.locator("canvas").evaluate((el) => el.width))
     .toBe(548);
+  await p.getByLabel("Show minimap").uncheck();
   await p.getByLabel("Show FPS").check();
   await p.getByLabel("Auto-accelerate").check();
   await button(/RESUME/).click();
   await expect(p.locator("section b")).toHaveText(/[1-9]/);
   await p.reload();
   await ready();
+  await expect(p.locator(".minimap")).toHaveCount(0);
   await expect(p.locator("em")).toContainText("FPS");
   await expect(p.locator("section b")).toHaveText(/[1-9]/);
   console.log("Rotation, sliding, pause and preferences passed");

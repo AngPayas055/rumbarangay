@@ -1,3 +1,5 @@
+import { projectCourse } from "./game/minimap";
+import { track } from "./game/track";
 import { regenerate } from "./game/nitro";
 import assert from "node:assert/strict";
 import { step } from "./game/physics";
@@ -161,4 +163,39 @@ assert(k.stuck > 0);
 const impact = k.fuel;
 run(100);
 close(k.fuel, impact);
+const map = projectCourse({ points: track, closed: true });
+assert(map.path.endsWith("Z"));
+assert.equal(map.path.split("L").length, track.length);
+const projected = track.map(map.project);
+for (const axis of ["x", "y"] as const) {
+  const values = projected.map((p) => p[axis]);
+  close(Math.min(...values) + Math.max(...values), 200);
+  assert(Math.min(...values) >= 18.99 && Math.max(...values) <= 181.01);
+}
+const open = projectCourse({
+  points: [
+    { x: 0, z: 0 },
+    { x: 100, z: 50 },
+  ],
+  closed: false,
+});
+assert.equal(open.path, "M19 140.5L181 59.5");
+assert.equal(
+  open.transform({ x: 50, z: 25, yaw: Math.PI / 2 }),
+  "translate(100 100) rotate(90)",
+);
+for (const p of [track[5], track[93], track[209], { x: 12, z: -56 }]) {
+  const pos = map.project(p);
+  assert.equal(
+    map.transform({ ...p, yaw: 0 }),
+    "translate(" + pos.x + " " + pos.y + ") rotate(0)",
+  );
+}
+assert(map.project({ x: 12, z: -56 }).x > map.project(spawn()).x);
+Object.assign(k, spawn(), { speed: 30 });
+run(50, 1, true);
+assert(k.slide && k.path !== k.yaw);
+assert(map.transform(k).endsWith("rotate(" + (k.yaw * 180) / Math.PI + ")"));
+reset(k);
+assert(track.some((p) => p.x === k.x && p.z === k.z));
 console.log("passed");

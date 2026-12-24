@@ -1,5 +1,5 @@
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { track, nearest } from "./track";
+import { track, nearest, startLine } from "./track";
 import { cfg } from "./config";
 import type { Part } from "./art";
 export function scenery(make: Part) {
@@ -79,15 +79,23 @@ export function scenery(make: Part) {
         1,
         0.1,
         0.25,
-        i - 5.5,
+        startLine.x + i - 5.5,
         0.05,
-        -38 + j * 0.25,
+        startLine.z - 1 + j * 0.25,
       );
-  for (const s of [-1, 1]) box("132847", 1, 8, 1, s * 11, 4, -37);
-  box("132847", 23, 1.6, 1, 0, 8, -37);
+  for (const s of [-1, 1])
+    box("132847", 1, 8, 1, startLine.x + s * 11, 4, startLine.z);
+  box("132847", 23, 1.6, 1, startLine.x, 8, startLine.z);
   for (let j = -9; j <= 9; j++)
-    box(j % 2 ? "ffc42a" : "ff6036", 0.64, 1, 1.1, j, 8, -37).rotation.z =
-      -0.35;
+    box(
+      j % 2 ? "ffc42a" : "ff6036",
+      0.64,
+      1,
+      1.1,
+      startLine.x + j,
+      8,
+      startLine.z,
+    ).rotation.z = -0.35;
   for (const meshes of groups.values())
     Mesh.MergeMeshes(meshes, true, true)?.freezeWorldMatrix();
 }

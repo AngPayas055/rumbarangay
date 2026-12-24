@@ -152,7 +152,7 @@ export function Toolbar({ touch }: { touch: boolean }) {
   );
 }
 export function Menu() {
-  const { quality, auto, showFPS } = preferences();
+  const { quality, auto, showFPS, showMap } = preferences();
   return (
     <article>
       <div>
@@ -186,6 +186,14 @@ export function Menu() {
             type="checkbox"
             checked={showFPS}
             onChange={(e) => update({ showFPS: e.target.checked })}
+          />
+        </label>
+        <label>
+          Show minimap
+          <input
+            type="checkbox"
+            checked={showMap}
+            onChange={(e) => update({ showMap: e.target.checked })}
           />
         </label>
         <details>
