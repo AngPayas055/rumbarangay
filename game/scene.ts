@@ -2,7 +2,7 @@ import { mountains } from "./mountains";
 import type { Kart } from "./state";
 import { paintFor } from "./garage";
 import { effects } from "./effects";
-import { opponents } from "./opponents";
+import { onlineKarts, opponents } from "./opponents";
 import { strait } from "./strait";
 import { practice } from "./registry";
 import { Scene } from "@babylonjs/core/scene";
@@ -39,8 +39,9 @@ export function world(engine: Engine, course = practice) {
   return {
     fx: effects(scene),
     scene,
-    draw: (k: Kart, dt: number, y = 0, pitch = 0) =>
-      render(k, paintFor(k.model), dt, y, pitch),
+    draw: (k: Kart, dt: number, y = 0, pitch = 0, paint = paintFor(k.model)) =>
+      render(k, paint, dt, y, pitch),
+    peers: onlineKarts(scene, make, course),
     rivals: opponents(scene, make),
     camera,
   };

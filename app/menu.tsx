@@ -1,3 +1,4 @@
+import { useNetwork } from "../game/network";
 import { Attribution } from "./race-ui";
 import { choose, useRace } from "../game/session";
 import { useEffect, useState } from "react";
@@ -154,13 +155,15 @@ export function Toolbar({ touch }: { touch: boolean }) {
   );
 }
 export function Menu() {
+  const online = useNetwork((s) => !!s.drive);
   const bridge = useRace((s) => s.course.environment !== "circuit");
   const trial = useRace((s) => s.mode === "trial" || s.mode === "quick");
   const { quality, auto, showFPS, showMap } = preferences();
   return (
     <article>
       <div>
-        <h1>PAUSED</h1>
+        <h1>{online ? "ONLINE" : "PAUSED"}</h1>
+        {online && <p>Controls paused. Other drivers are still moving.</p>}
         <button onClick={() => action("Escape")}>&#9654; RESUME</button>
         <div className="race-actions">
           {trial && (

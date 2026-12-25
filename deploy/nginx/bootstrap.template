@@ -1,0 +1,8 @@
+include /etc/nginx/rum/common.inc;
+server {
+    listen 80;
+    access_log /var/log/nginx/access.log game;
+    server_name ${FRONTEND_HOST} ${MULTIPLAYER_HOST};
+    location ^~ /.well-known/acme-challenge/ { root /var/www/acme; }
+    location / { return 503; }
+}

@@ -6,6 +6,8 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { clamp } from "./config";
 import { preferences } from "./preferences";
 import type { Kart } from "./state";
+import { ground } from "./surface";
+import type { Remote } from "./network";
 import type { Race } from "./race";
 
 // All effects share one dynamic, vertex-coloured mesh. Each slot is a fan
@@ -88,6 +90,7 @@ export function effects(scene: Scene) {
     height: number,
     slope: number,
     impact: number,
+    peers?: Iterable<Remote>,
   ) => {
     const opts = preferences.getState();
     if (run !== race.splits) {
@@ -212,6 +215,24 @@ export function effects(scene: Scene) {
         }
       }
     }
+    if (peers)
+      for (const { kart: r } of peers) {
+        if (
+          !r.slide ||
+          Math.abs(r.speed) < 5 ||
+          Math.hypot(r.x - k.x, r.z - k.z) > 65 ||
+          Math.random() > dt * (low ? 7 : 15)
+        )
+          continue;
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const puff = emit(Kind.Smoke, 0, 0, 0.52, 0.55, 0.6);
+        puff.x = r.x + side * Math.cos(r.yaw) - Math.sin(r.yaw);
+        puff.z = r.z - side * Math.sin(r.yaw) - Math.cos(r.yaw);
+        puff.y = ground(r, race.course).y + 0.31;
+        puff.vy = 1.8;
+        puff.vx = Math.sin(r.path) * r.speed * 0.25;
+        puff.vz = Math.cos(r.path) * r.speed * 0.25;
+      }
     let used = 0;
     const view = scene.activeCamera?.getViewMatrix().m;
     if (!view) return;

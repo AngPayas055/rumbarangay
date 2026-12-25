@@ -17,6 +17,7 @@ type Participant = Pose & {
 type Props = {
   ref: Ref<MarkerUpdate>;
   participants?: readonly Participant[];
+  local?: Pose;
   renderParticipant?: (p: Participant) => ReactNode;
 };
 
@@ -140,9 +141,49 @@ function Rivals() {
 export const Minimap = memo(function Minimap({
   ref,
   participants,
+  local,
   renderParticipant,
 }: Props) {
   const map = useRace((s) => s.course.map);
+  // A whole mountain circuit fits in 200 units. Keep nearby karts
+  // visible beside the local arrow, with a line to their exact position.
+  const occupied = local ? [map.project(local)] : [];
+  function marker(p: Participant) {
+    const point = map.project(p);
+    let x = point.x,
+      y = point.y;
+    if (local) {
+      for (
+        let i = 0;
+        i < 24 &&
+        occupied.some((q, j) => Math.hypot(q.x - x, q.y - y) < (j ? 10 : 16));
+        i++
+      ) {
+        const angle = (i * Math.PI) / 4,
+          d = 17 + 11 * Math.floor(i / 8);
+        x = point.x + d * Math.cos(angle);
+        y = point.y + d * Math.sin(angle);
+      }
+      occupied.push({ x, y });
+    }
+    return (
+      <g key={p.id} transform={`translate(${point.x} ${point.y})`}>
+        {(x !== point.x || y !== point.y) && (
+          <line
+            x2={x - point.x}
+            y2={y - point.y}
+            stroke="#fff"
+            strokeWidth={1}
+          />
+        )}
+        <g
+          transform={`translate(${x - point.x} ${y - point.y}) rotate(${(p.yaw * 180) / Math.PI})`}
+        >
+          {renderParticipant?.(p)}
+        </g>
+      </g>
+    );
+  }
   const arrow = useRef<SVGPathElement>(null);
   useImperativeHandle(
     ref,
@@ -165,12 +206,7 @@ export const Minimap = memo(function Minimap({
       <Outline />
       <RaceGates />
       <Rivals />
-      {renderParticipant &&
-        participants?.map((p) => (
-          <g key={p.id} transform={map.transform(p)}>
-            {renderParticipant(p)}
-          </g>
-        ))}
+      {renderParticipant && participants?.map(marker)}
       <path
         ref={arrow}
         transform="translate(-50 -50)"

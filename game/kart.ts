@@ -172,7 +172,7 @@ export function vehicle(p: Part, root: TransformNode, id: Model) {
 }
 
 const slots = { fa3626: "body", ffb914: "accent", ffba15: "spoiler" } as const;
-export function display(scene: Scene, p: Part) {
+export function display(scene: Scene, p: Part, disposable = false) {
   const materials = new Map<string, StandardMaterial>();
   for (const key of Object.keys(slots)) {
     const mat = new StandardMaterial(key, scene);
@@ -187,6 +187,10 @@ export function display(scene: Scene, p: Part) {
       root?.dispose();
       root = new TransformNode(k.model, scene);
       draw = vehicle(p, root, k.model);
+      if (disposable)
+        root.onDisposeObservable.add(() =>
+          materials.forEach((mat) => mat.dispose()),
+        );
       for (const m of root.getChildMeshes()) {
         const mat = materials.get(m.material!.name);
         if (mat) m.material = mat;
@@ -200,5 +204,6 @@ export function display(scene: Scene, p: Part) {
       last = paint;
     }
     draw(k, dt, y, pitch);
+    return root;
   };
 }

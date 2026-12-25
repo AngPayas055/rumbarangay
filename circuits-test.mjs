@@ -2,12 +2,13 @@ import { chromium, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 const cards = JSON.parse(readFileSync("game/circuit-cards.json", "utf8"));
 const browser = await chromium.launch({
-  channel: "msedge",
+  channel: process.env.TEST_BROWSER || "msedge",
   args: ["--enable-unsafe-swiftshader"],
 });
 try {
   for (const mobile of [false, true]) {
     const p = await browser.newPage({
+      ignoreHTTPSErrors: process.env.LOCAL_TEST_TLS === "1",
       hasTouch: mobile,
       viewport: mobile
         ? { width: 667, height: 375 }

@@ -1,5 +1,7 @@
 ﻿"use client";
 import { useEffect, useRef, useState } from "react";
+import { Multiplayer } from "./multiplayer";
+import { useNetwork, closeOnline } from "../game/network";
 import { useRace } from "../game/session";
 import { ModeSelection, RaceHUD, Results } from "./race-ui";
 import { cfg } from "../game/config";
@@ -9,6 +11,8 @@ import { Menu, Toolbar } from "./menu";
 import { preferences } from "../game/preferences";
 import { Minimap, type MarkerUpdate } from "./minimap";
 export default function Game() {
+  const online = useNetwork((s) => s.open);
+  const drive = useNetwork((s) => s.drive);
   const marker = useRef<MarkerUpdate>(null);
   const showMap = preferences((s) => s.showMap);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -119,6 +123,7 @@ export default function Game() {
       >
         <Toolbar touch={touch} />
       </div>
+      {online && <Multiplayer close={closeOnline} />}
       {portrait ? (
         <div className="rotate">
           <i />
@@ -127,7 +132,9 @@ export default function Game() {
       ) : recovering ? (
         <div className="rotate">Restoring graphics...</div>
       ) : recommend ? null : phase === "selection" ? (
-        <ModeSelection />
+        online ? null : (
+          <ModeSelection />
+        )
       ) : phase === "finished" ? (
         <Results />
       ) : paused ? (
@@ -135,7 +142,38 @@ export default function Game() {
       ) : (
         <div className={trial ? "hud trial" : "hud"}>
           {trial && <RaceHUD />}
-          {showMap && ready && <Minimap ref={marker} />}
+          {showMap && ready && (
+            <Minimap
+              ref={marker}
+              local={drive ? k : undefined}
+              participants={
+                drive
+                  ? Array.from(drive.others.values(), (r) => ({
+                      ...r.kart,
+                      id: r.player.id,
+                      kind: "racer" as const,
+                    }))
+                  : undefined
+              }
+              renderParticipant={
+                drive
+                  ? (p) => (
+                      <circle
+                        data-peer={p.id}
+                        r={4.5}
+                        fill={
+                          "#" + drive?.others.get(p.id)?.player.kart.paint.body
+                        }
+                        stroke="white"
+                        strokeWidth={1.3}
+                      >
+                        <title>{drive.others.get(p.id)?.player.nickname}</title>
+                      </circle>
+                    )
+                  : undefined
+              }
+            />
+          )}
           {lines && (
             <div
               className={k.boost || k.speed > 32 ? "rush" : "rush still"}

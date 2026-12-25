@@ -7,7 +7,7 @@ import "./garage.css";
 function close() {
   garage.setState({ open: false, dragging: false, rev: 0 });
 }
-export function Garage() {
+export function Garage({ lobby = false }: { lobby?: boolean }) {
   const preview = garage((s) => s.preview),
     selected = garage((s) => s.selected),
     paints = garage((s) => s.paints),
@@ -131,7 +131,9 @@ export function Garage() {
           )}
         </div>
         <div className="garageActions">
-          <button onClick={close}>Return to Main Menu</button>
+          <button onClick={close}>
+            {lobby ? "Return to Lobby" : "Return to Main Menu"}
+          </button>
           <button
             onClick={() => {
               saveGarage(preview);
