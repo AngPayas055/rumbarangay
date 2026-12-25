@@ -2,6 +2,8 @@
 # Recovery workstation only. No connection to a running application database.
 set -euo pipefail
 umask 077
+export PATH="/usr/local/bin:$PATH"
+test "$(age --version)" = v1.4.0
 bucket=$1
 prefix=$2
 identity=$3

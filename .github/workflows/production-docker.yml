@@ -39,8 +39,7 @@ jobs:
       - name: Rehearse private PostgreSQL, encrypted backups and application rollback
         timeout-minutes: 12
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y age
+          bash deploy/db/install-age.sh
           bash deploy/db/test.sh
 
       - name: Build and test the TLS stack, multiplayer and offline racing

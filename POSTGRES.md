@@ -4,13 +4,22 @@ Plan only. All AWS and host steps require separate approval. Keep ACCOUNTS_ENABL
 
 ## 1. Prepare recovery access first
 
-Use ap-southeast-1. On an encrypted Linux recovery workstation with age installed, run the following once. Escrow the identity in two separate protected offline locations. Only the public recipient goes to EC2. Test access to both copies.
+Use ap-southeast-1. After approval, generate the recovery key once on a trusted Windows PC in an encrypted offline directory outside the repo and cloud sync. [age v1.4.0](https://github.com/FiloSottile/age/releases/tag/v1.4.0) defaults to [post-quantum keys](https://age-encryption.org/age-keygen.1). Select this explicitly. Run in PowerShell.
 
-```bash
-umask 077
-age-keygen -o rum.agekey
-age-keygen -y rum.agekey > recipient
+```powershell
+$ErrorActionPreference = 'Stop'
+if ((age --version) -ne 'v1.4.0' -or (age-keygen --version) -ne 'v1.4.0') { throw 'Require age v1.4.0' }
+age-keygen -pq -o .\rum.agekey
+if ($LASTEXITCODE -ne 0) { throw 'Key generation failed' }
+$recipient = age-keygen -y .\rum.agekey
+if ($LASTEXITCODE -ne 0 -or $recipient -cnotmatch '^age1pq1[a-z0-9]+$') { throw 'Check identity' }
+Set-Content -LiteralPath .\recipient -Value $recipient -Encoding ascii
+Get-FileHash .\recipient -Algorithm SHA256
 ```
+
+Escrow rum.agekey in two separate encrypted offline locations. Never paste the identity into chat, GitHub, EC2 or logs. Test both copies with the restore drill. Transfer only the long public recipient file intact via SSM SSH after host initialization. Compare its SHA-256 on EC2 with the Windows output. ASCII CRLF is supported. New backups reject legacy recipients. Retain prior identities for older archives until their retention period ends.
+
+On both Ubuntu x86-64 hosts (EC2 and isolated recovery), run bash deploy/db/install-age.sh from the reviewed checkout with curl, tar, coreutils and sudo. It checks the pinned [Linux archive digest](https://api.github.com/repos/FiloSottile/age/releases/tags/v1.4.0) before extraction, verifies both versions and compares installed bytes under /usr/local/bin. Stop on any error. Review the upstream digest and update all version checks together before a future upgrade.
 
 In S3 create a globally unique general purpose bucket in Singapore. Keep all public access blocked, bucket owner enforced, [versioning](https://docs.aws.amazon.com/AmazonS3/latest/userguide/Versioning.html) enabled and default SSE-S3 encryption. Deny insecure transport in the bucket policy. Set a [lifecycle rule](https://docs.aws.amazon.com/AmazonS3/latest/userguide/intro-lifecycle-rules.html) for rumbarangay/ expiring current versions after 30 days and noncurrent versions after 30 additional days. Budget for both. No public bucket URL is needed.
 
@@ -31,14 +40,13 @@ git archive SHA compose.postgres.yaml compose.account-mail.yaml deploy/db backen
 ssh HOST 'cd /home/ubuntu/rumbarangay && docker compose --env-file .env.production ps'
 ```
 
-In an interactive Bash session as ubuntu, verify the existing three services are visible and healthy. Require UID 1000, non-sudo Docker Compose v2 with --wait, Node 22, existing probe dependencies, AWS CLI v2 with [conditional uploads](https://docs.aws.amazon.com/cli/latest/reference/s3api/put-object.html), openssl and flock. Verify aws sts get-caller-identity uses the instance role. Install age and check free disk. Only initialize a **fresh** volume. Stop on any failure. Never regenerate passwords for an existing volume.
+In an interactive Bash session as ubuntu, verify the existing three services are visible and healthy. Require UID 1000, non-sudo Docker Compose v2 with --wait, Node 22, existing probe dependencies, AWS CLI v2 with [conditional uploads](https://docs.aws.amazon.com/cli/latest/reference/s3api/put-object.html), openssl and flock. Verify aws sts get-caller-identity uses the instance role. Use the pinned installer and check free disk. Only initialize a **fresh** volume. Stop on any failure. Never regenerate passwords for an existing volume.
 
 ```bash
 set -euo pipefail
 cd /home/ubuntu/rumbarangay
 test "$(id -u)" = 1000
-sudo apt-get update
-sudo apt-get install -y age
+bash deploy/db/install-age.sh
 df -h /home /var/lib/docker
 aws --version
 aws s3api put-object --generate-cli-skeleton input | grep IfNoneMatch
@@ -50,9 +58,13 @@ nano .env.production
 bash deploy/db/init.sh
 source deploy/db/stack.sh
 read -rp 'Backup bucket name: ' bucket
-read -rp 'Public age recipient: ' recipient
+echo 'From Windows run scp .\recipient HOST:/home/ubuntu/rumbarangay/.env.production.db/recipient'
+read -rp 'Press Enter after transfer' _
 printf '%s\n' "$bucket" > "$dbdir/bucket"
-printf '%s\n' "$recipient" > "$dbdir/recipient"
+chmod 600 "$dbdir/recipient"
+sha256sum "$dbdir/recipient"
+read -rp "Type MATCH after comparing to Windows: " confirmation
+test "$confirmation" = MATCH
 dc config --quiet
 dc up -d --wait postgres
 dc exec -T postgres psql -X -U postgres -d rum -v ON_ERROR_STOP=1 -1 < "$dbdir/roles.sql"
@@ -105,7 +117,7 @@ This checks TLS and authentication only. Confirm delivery to a controlled inbox 
 
 Every six hours plus up to five minutes jitter and before managed releases, backup.sh captures pending files first and a consistent [logical dump](https://www.postgresql.org/docs/17/app-pgdump.html) second. These are separate snapshots. UUID deduplication handles overlap. A concurrent queue change can fail a backup. Investigate and rerun with sudo systemctl start rum-backup.service. Missing complete means unusable. Single-instance loss can lose all changes since the last successful snapshot. No continuous recovery or standby is provided.
 
-Monthly and before activation, use an isolated encrypted Linux workstation with Docker, AWS CLI, age and the recovery role. Select a trusted completed prefix from the timer logs and S3 versions. If tampering is suspected, validate historical versions independently first. Hashes detect corruption but do not authenticate a malicious writer.
+Monthly and before activation, use an isolated encrypted Linux workstation with Docker, AWS CLI, the pinned Linux age v1.4.0 installation and the recovery role. Select a trusted completed prefix from the timer logs and S3 versions. If tampering is suspected, validate historical versions independently first. Hashes detect corruption but do not authenticate a malicious writer.
 
 ```bash
 export AWS_DEFAULT_REGION=ap-southeast-1
@@ -113,7 +125,7 @@ aws s3 ls s3://BUCKET/rumbarangay/ --recursive | grep '/complete$'
 bash deploy/db/restore.sh BUCKET rumbarangay/YYYYMMDDTHHMMSSZ-0123456789abcdef /secure/rum.agekey /secure/drill
 ```
 
-Require expected tables and player/result counts. The first pre-migration snapshot can be empty. The drill strips sessions and account tokens. Keep recovered.dump and outbox on encrypted storage and securely dispose of drill data afterwards. For actual disaster recovery, freeze writes and preserve original volumes and any newer queue. Bootstrap **another empty** PostgreSQL stack through the roles step above, with timers, deployments and accounts off. Securely transfer only the sanitized dump and queue to that target. From its root with stack.sh sourced and the matching migration files:
+Mount the matching offline identity read-only at /secure/rum.agekey for the drill and unmount it afterwards. Require successful decryption of both database.age and queue.age. Never generate a replacement key to recover old backups. Require expected tables and player/result counts. The first pre-migration snapshot can be empty. The drill strips sessions and account tokens. Keep recovered.dump and outbox on encrypted storage and securely dispose of drill data afterwards. For actual disaster recovery, freeze writes and preserve original volumes and any newer queue. Bootstrap **another empty** PostgreSQL stack through the roles step above, with timers, deployments and accounts off. Securely transfer only the sanitized dump and queue to that target. From its root with stack.sh sourced and the matching migration files:
 
 ```bash
 dc exec -T postgres pg_restore -U postgres -d rum --role=rum_migrate --no-owner --no-privileges --single-transaction --exit-on-error < /secure/drill/recovered.dump

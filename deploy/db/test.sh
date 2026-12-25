@@ -38,8 +38,11 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
   -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' \
   -keyout "$pair/privkey.pem" -out "$pair/fullchain.pem" 2>/dev/null
 export NODE_EXTRA_CA_CERTS="$PWD/$pair/fullchain.pem" PROBE_ENV=validation BUILD_ENV=validation
-age-keygen -o "$sandbox/recovery.agekey"
+export PATH="/usr/local/bin:$PATH"
+test "$(age-keygen --version)" = v1.4.0
+age-keygen -pq -o "$sandbox/recovery.agekey" 2>/dev/null
 age-keygen -y "$sandbox/recovery.agekey" > "$dbdir/recipient"
+grep -q "^age1pq1" "$dbdir/recipient"
 echo rum-test-archive > "$dbdir/bucket"
 mock=$(docker run -d -p 127.0.0.1:15000:5000 motoserver/moto:5.1.11)
 curl -fsS --retry 12 --retry-all-errors --retry-delay 2 http://127.0.0.1:15000/ >/dev/null
@@ -84,12 +87,16 @@ dc exec -T backend node -e 'if(process.env.ACCOUNTS_ENABLED!=="0"||process.env.D
 dc exec -T backend sh -c 'echo sentinel > outbox/marker'
 test "$(curl -fsS --cacert "$NODE_EXTRA_CA_CERTS" https://127.0.0.1/account/me)" = '{"enabled":false}'
 sql "INSERT INTO players(username,email,password_hash) VALUES ('backup_probe','probe@example.invalid','disabled')"
+age-keygen -pq=false -o legacy.key 2>/dev/null
+age-keygen -y legacy.key > "$dbdir/recipient"
+if bash deploy/db/backup.sh; then exit 1; fi
+age-keygen -y recovery.agekey | sed 's/$/\r/' > "$dbdir/recipient"
 backup=$(bash deploy/db/backup.sh)
 prefix=${backup##* }
 bash deploy/db/restore.sh rum-test-archive "$prefix" recovery.agekey restored
 test "$(cat restored/outbox/marker)" = sentinel
 dc exec -T postgres pg_restore --data-only -t players -f - < restored/recovered.dump | grep 'backup_probe' >/dev/null
-echo "Encrypted database and outbox restore passed against isolated S3 emulator"
+echo "Post-quantum encrypted database and outbox restore passed against isolated S3 emulator"
 # Switch back to baseline with an intentionally wrong expected version.
 before=$(docker inspect -f '{{.Image}}' "$(dc ps -q backend)")
 wrong=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

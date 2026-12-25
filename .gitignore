@@ -28,3 +28,6 @@ build-info.json
 .env.production.db/
 *.agekey
 *.age
+
+# Offline age recovery identities
+*.agekey

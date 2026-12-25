@@ -2,10 +2,12 @@
 # Run under the same host release lock as migrations (see the systemd unit).
 set -euo pipefail
 umask 077
+export PATH="/usr/local/bin:$PATH"
+test "$(age --version)" = v1.4.0
 source deploy/db/stack.sh
 bucket=$(cat "$dbdir/bucket")
-recipient=$(cat "$dbdir/recipient")
-[[ $bucket =~ ^[a-z0-9][a-z0-9.-]+$ && $recipient == age1* ]]
+recipient=$(sed 's/\r$//' "$dbdir/recipient")
+[[ $bucket =~ ^[a-z0-9][a-z0-9.-]+$ && $recipient =~ ^age1pq1[a-z0-9]+$ ]] || { echo "Expected bucket and a single age post-quantum recipient" >&2; exit 1; }
 export AWS_DEFAULT_REGION=ap-southeast-1 AWS_PAGER=""
 work=$(mktemp -d "$dbdir/backup.XXXXXXXX")
 trap 'rm -f "$work/queue.age" "$work/database.age" "$work/complete"; rmdir "$work"' EXIT
