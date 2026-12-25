@@ -6,7 +6,9 @@ set -euo pipefail
 [[ $FRONTEND_HOST == localhost && $MULTIPLAYER_HOST == 127.0.0.1 && $BUILD_ENV == staging ]]
 root=$PWD
 stage=$(mktemp -d "$RUNNER_TEMP/rehearsal.XXXXXXXX")
-base=$(git rev-parse HEAD^)
+base=f37dc310b47708f6a44510a9654e985f35641142
+git merge-base --is-ancestor "$base" HEAD
+trap 'echo "Rehearsal failed near line $LINENO" >&2' ERR
 candidate=$BUILD_SHA
 base_build="1$BUILD_NUMBER"
 [[ $candidate == "$(git rev-parse HEAD)" && $base != "$candidate" ]]

@@ -7,7 +7,8 @@ export PROXY_MODE=tls RELEASE="check-$$"
 work=$(mktemp -d)
 export CERT_DIR="$work/certs" ACME_DIR="$work/acme"
 pair="$CERT_DIR/live/rumbarangay"
-dc() { docker compose --project-name "rumcheck-$$" --env-file "$work/empty.env" "$@"; }
+export COMPOSE_PROJECT_NAME="rumcheck-$$"
+dc() { docker compose --project-name "$COMPOSE_PROJECT_NAME" --env-file "$work/empty.env" "$@"; }
 cleanup() {
   local result=$?
   set +e
@@ -74,7 +75,7 @@ curl -4fsS --cacert "$NODE_EXTRA_CA_CERTS" "$GAME_URL/" -o /dev/null
 curl -fsS --cacert "$NODE_EXTRA_CA_CERTS" https://127.0.0.1/health | grep -F '"ok":true'
 PROBE_ENV="$BUILD_ENV" node deploy/probe.cjs "$GAME_URL" https://127.0.0.1 "$BUILD_SHA" "$BUILD_NUMBER"
 if [[ ${REHEARSE_ROLLBACK:-0} == 1 ]]; then
-  COMPOSE_PROJECT_NAME="rumcheck-$" bash deploy/rehearse.sh
+  bash deploy/rehearse.sh
 fi
 node multiplayer-test.mjs
 dc stop backend
