@@ -32,7 +32,9 @@ jobs:
           npx --no-install playwright install --with-deps chromium
 
       - name: Exercise rollout and rollback paths
-        run: bash deploy/release-test.sh
+        run: |
+          bash deploy/release-test.sh
+          bash deploy/ssm-test.sh
 
       - name: Build and test the TLS stack, multiplayer and offline racing
         timeout-minutes: 25
@@ -52,6 +54,9 @@ jobs:
           retention-days: 3
 
   deploy:
+    permissions:
+      contents: read
+      id-token: write
     needs: production
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PRODUCTION_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-24.04
@@ -75,10 +80,15 @@ jobs:
         run: |
           export BUILD_TIMESTAMP=$(date -u +%FT%TZ)
           docker compose build frontend backend
+      - name: Verify AWS CLI and install Session Manager plugin if needed
+        run: bash deploy/plugin.sh
       - name: Deploy only the current main commit
         env:
           GH_TOKEN: ${{ github.token }}
+          AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           HOST_KEYS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          TARGET: ${{ secrets.DEPLOY_TARGET }}
-        run: bash deploy/send.sh
+          PRODUCTION_DEPLOY_ENABLED: ${{ vars.PRODUCTION_DEPLOY_ENABLED }}
+        run: bash deploy/ssm.sh deploy
