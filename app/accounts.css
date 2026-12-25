@@ -1,0 +1,164 @@
+.circuitTop .accountEntry {
+  margin: 0 0 0 auto;
+  padding: 8px 14px;
+  background: #11344c;
+  color: #60ffe2;
+  border: 1px solid #60ffe288;
+  width: auto;
+  max-width: 24%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.accountPanel {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(94vw, 560px);
+  max-height: 93dvh;
+  overflow: auto;
+  touch-action: pan-y;
+  padding: clamp(18px, 4vw, 32px);
+  background: linear-gradient(145deg, #103256, #081a35 55%);
+  border: 1px solid #34818f;
+  border-radius: 20px;
+  color: #eff6ff;
+  font:
+    600 15px/1.4 Arial,
+    sans-serif;
+  text-align: left;
+}
+.accountPanel::backdrop {
+  background: #020c20dd;
+}
+.accountPanel button {
+  margin: 0;
+  width: auto;
+  font-size: 15px;
+  padding: 8px 12px;
+}
+.accountPanel .dismissAccount {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: transparent;
+  color: #fff;
+  width: 44px;
+  font: 24px Arial;
+}
+.accountPanel small {
+  font-size: 11px;
+  letter-spacing: 2px;
+}
+.accountPanel h1 {
+  font-size: clamp(26px, 5vw, 38px);
+  margin: 8px 0 16px;
+  overflow-wrap: anywhere;
+  text-transform: none;
+}
+.accountPanel h2 {
+  font: bold italic 19px Arial;
+  margin: 20px 0 6px;
+  color: #60ffe2;
+}
+.accountPanel fieldset,
+.accountPanel label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.accountPanel fieldset {
+  gap: 14px;
+}
+.accountPanel input {
+  font: 16px Arial;
+  background: #04152b;
+  border: 1px solid #456482;
+  color: white;
+  border-radius: 8px;
+  padding: 12px;
+  min-width: 0;
+  width: 100%;
+  user-select: text;
+}
+.accountPanel input:focus-visible {
+  outline: 2px solid #60ffe2;
+}
+.accountPanel p {
+  color: #ffdc36;
+  margin: 12px 0;
+}
+.accountPanel .accountSubmit {
+  color: #081a35;
+  background: #ffdc36;
+  margin-top: 12px;
+  justify-content: center;
+}
+.accountLinks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.accountLinks button {
+  font-size: 14px;
+  background: transparent;
+  color: #9cece6;
+  border: none;
+}
+.driverIdentity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-right: 28px;
+}
+.driverIdentity svg {
+  flex: none;
+}
+.driverIdentity h1 {
+  margin: 3px 0;
+}
+.driverStats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 20px 0;
+}
+.driverStats div {
+  background: #193859;
+  padding: 10px;
+  border-radius: 9px;
+}
+.driverStats dt,
+.lapRow time,
+.accountPanel label span,
+.driverIdentity span {
+  color: #b0c8de;
+  font-size: 12px;
+}
+.driverStats dd {
+  font: 900 italic 26px Arial;
+  color: #ffdc36;
+}
+.lapRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  border-bottom: 1px solid #2a4865;
+  font-size: 14px;
+}
+.lapRow strong {
+  font-variant-numeric: tabular-nums;
+  color: #ffdc36;
+}
+@media (max-width: 700px) {
+  .circuitTop .accountEntry {
+    font-size: 12px;
+    padding: 5px 9px;
+  }
+  .driverStats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

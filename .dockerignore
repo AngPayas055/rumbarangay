@@ -24,3 +24,5 @@
 **/dist
 
 !build-info.cjs
+!backend/migrations/
+!backend/migrations/*.sql

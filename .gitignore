@@ -20,3 +20,7 @@ build-info.json
 .release.lock
 .active-release*
 .previous-release
+
+.env.accounts
+.race-outbox/
+*.dump

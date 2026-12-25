@@ -2,6 +2,7 @@
   "name": "rumbarangay-server",
   "private": true,
   "scripts": {
+    "migrate": "node dist/backend/migrate.js",
     "prebuild": "node ../build-info.cjs",
     "dev": "npm run build && node --watch dist/backend/server.js",
     "build": "tsc",
@@ -15,10 +16,16 @@
     "@colyseus/core": "^0.16.26",
     "@colyseus/schema": "^3.0.76",
     "@colyseus/ws-transport": "^0.16.5",
+    "argon2": "^0.45.3",
+    "drizzle-orm": "^0.45.4",
+    "nodemailer": "^11.1.0",
+    "pg": "^8.23.1",
     "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",
     "colyseus.js": "^0.16.22",
     "eslint": "^9.39.5",

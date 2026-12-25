@@ -1,0 +1,339 @@
+import { randomBytes, createHash } from "node:crypto";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { hash, verify, argon2id } from "argon2";
+import { and, eq, gt, lt, inArray, sql } from "drizzle-orm";
+import { createTransport } from "nodemailer";
+import { z } from "zod";
+import { db, enabled, players, sessions, tokens } from "./database";
+import { profile } from "./history";
+
+const secure = process.env.NODE_ENV === "production";
+const cookie = secure ? "__Host-rum_session" : "rum_local";
+const ttl = 14 * 86400;
+const secret = () => randomBytes(32).toString("base64url");
+const digest = (value: string) =>
+  createHash("sha256").update(value).digest("hex");
+const derive = (password: string) =>
+  hash(password, {
+    type: argon2id,
+    memoryCost: 65536,
+    timeCost: 3,
+    parallelism: 1,
+  });
+const address = z.string().trim().max(254).email().toLowerCase();
+const password = z.string().min(12).max(128);
+const token = z.string().regex(/^[\w-]{43}$/);
+const credentials = { password, confirmation: password };
+const registration = z
+  .object({
+    username: z
+      .string()
+      .trim()
+      .regex(/^[a-zA-Z0-9_]{3,20}$/),
+    email: address,
+    ...credentials,
+  })
+  .strict();
+const login = z
+  .object({
+    login: z.string().trim().min(1).max(254).toLowerCase(),
+    password: z.string().min(1).max(128),
+  })
+  .strict();
+
+export type Identity = { playerId: string; digest: string; username: string };
+function sessionKey(req: IncomingMessage) {
+  const value = req.headers.cookie
+    ?.split(";")
+    .map((c) => c.trim())
+    .find((c) => c.startsWith(cookie + "="))
+    ?.slice(cookie.length + 1);
+  return token.safeParse(value).success ? digest(value!) : undefined;
+}
+function setCookie(res: ServerResponse, value: string) {
+  res.setHeader(
+    "Set-Cookie",
+    cookie +
+      "=" +
+      value +
+      "; HttpOnly; Path=/; SameSite=Strict; Max-Age=" +
+      (value ? ttl : 0) +
+      (secure ? "; Secure" : ""),
+  );
+}
+async function current(req: IncomingMessage) {
+  const key = sessionKey(req);
+  if (!enabled || !key) return;
+  const [row] = await db
+    .select({
+      id: players.id,
+      username: players.username,
+      createdAt: players.createdAt,
+      digest: sessions.digest,
+    })
+    .from(sessions)
+    .innerJoin(players, eq(players.id, sessions.playerId))
+    .where(
+      and(
+        eq(sessions.digest, key),
+        gt(sessions.expiresAt, sql`now()`),
+        eq(players.verified, true),
+      ),
+    );
+  return row;
+}
+export async function identify(
+  req: IncomingMessage,
+): Promise<Identity | undefined> {
+  const player = await current(req);
+  if (player)
+    return {
+      playerId: player.id,
+      digest: player.digest,
+      username: player.username,
+    };
+}
+export async function validSeats(seats: Identity[]) {
+  const rows = await db
+    .select()
+    .from(sessions)
+    .where(
+      and(
+        inArray(
+          sessions.digest,
+          seats.map((s) => s.digest),
+        ),
+        gt(sessions.expiresAt, sql`now()`),
+      ),
+    );
+  return seats.every((s) =>
+    rows.some((r) => r.digest === s.digest && r.playerId === s.playerId),
+  );
+}
+
+const limits = new Map<string, number>();
+setInterval(() => limits.clear(), 60000).unref();
+function allowed(key: string, max: number) {
+  const n = (limits.get(key) ?? 0) + 1;
+  limits.set(key, n);
+  return n <= max;
+}
+let busy = 0;
+async function sendLink(
+  player: { id: string; email: string },
+  purpose: "verify" | "reset",
+  origin: string,
+) {
+  const key = secret();
+  const values = {
+    digest: digest(key),
+    expiresAt: new Date(
+      Date.now() + (purpose === "verify" ? 86400 : 1800) * 1000,
+    ),
+  };
+  await db
+    .insert(tokens)
+    .values({ ...values, playerId: player.id, purpose })
+    .onConflictDoUpdate({
+      target: [tokens.playerId, tokens.purpose],
+      set: values,
+    });
+  if (!process.env.SMTP_URL) throw Error("Mail unavailable");
+  const subject =
+    purpose === "verify"
+      ? "Verify your Rumbarangay account"
+      : "Reset your Rumbarangay password";
+  await createTransport(process.env.SMTP_URL).sendMail({
+    from: process.env.MAIL_FROM || "Rumbarangay <noreply@rumbarangay.test>",
+    to: player.email,
+    subject,
+    text:
+      subject +
+      "\n\n" +
+      origin +
+      "/#" +
+      purpose +
+      "=" +
+      key +
+      "\n\nIf you did not request this, ignore this message.",
+  });
+}
+
+export async function accountRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ip: string,
+) {
+  res.setHeader("Cache-Control", "private, no-store");
+  function reply(status: number, body: unknown) {
+    res.statusCode = status;
+    res.end(JSON.stringify(body));
+  }
+  const fail = (code: number, error: string) => reply(code, { error });
+  const action = req.url?.slice("/account/".length);
+  if (!enabled) return reply(action === "me" ? 200 : 404, { enabled: false });
+  const origin = req.headers.origin;
+  // The HTTP server already checked this origin against FRONTEND_ORIGINS.
+  if (
+    !origin ||
+    req.method !== "POST" ||
+    req.headers["content-type"]?.split(";")[0] !== "application/json"
+  )
+    return fail(403, "Invalid request.");
+  const limited = () => fail(429, "Too many attempts. Try again in a minute.");
+  if (!allowed("ip:" + ip, 60)) return limited();
+  if (busy >= 6) return fail(503, "Account service busy. Try again shortly.");
+  busy++;
+  try {
+    let text = "";
+    req.setEncoding("utf8");
+    for await (const part of req) {
+      text += part;
+      if (text.length > 4096) return fail(413, "Request too large.");
+    }
+    const data: unknown = JSON.parse(text);
+    if (action === "me") {
+      const player = await current(req);
+      return reply(200, {
+        enabled: true,
+        profile: player ? await profile(player) : null,
+      });
+    }
+    if (action === "logout") {
+      const key = sessionKey(req);
+      if (key) await db.delete(sessions).where(eq(sessions.digest, key));
+      setCookie(res, "");
+      return reply(200, { ok: true });
+    }
+    if (!allowed("auth:" + ip, 20)) return limited();
+    if (action === "register") {
+      const input = registration.parse(data);
+      if (input.password !== input.confirmation)
+        return fail(400, "Passwords must match.");
+      if (!allowed("register:" + ip, 6)) return limited();
+      const [player] = await db
+        .insert(players)
+        .values({
+          username: input.username,
+          email: input.email,
+          passwordHash: await derive(input.password),
+        })
+        .onConflictDoNothing()
+        .returning({ id: players.id, email: players.email });
+      if (!player) return fail(409, "Username or email unavailable.");
+      await sendLink(player, "verify", origin);
+      return reply(201, { ok: true });
+    }
+    if (action === "login") {
+      const input = login.parse(data);
+      if (!allowed("login:" + digest(input.login), 8)) return limited();
+      const [player] = await db
+        .select()
+        .from(players)
+        .where(
+          input.login.includes("@")
+            ? eq(players.email, input.login)
+            : eq(sql`lower(${players.username})`, input.login),
+        );
+      const matches = player
+        ? await verify(player.passwordHash, input.password)
+        : await derive(input.password).then(() => false);
+      if (!matches) return fail(401, "Invalid login or password.");
+      if (!player.verified)
+        return fail(403, "Verify your email before signing in.");
+      const key = secret();
+      const created = await db.transaction(async (tx) => {
+        const [unchanged] = await tx
+          .select({ id: players.id })
+          .from(players)
+          .where(
+            and(
+              eq(players.id, player.id),
+              eq(players.passwordHash, player.passwordHash),
+            ),
+          )
+          .for("update");
+        if (!unchanged) return false;
+        await tx.delete(sessions).where(lt(sessions.expiresAt, new Date()));
+        const old = sessionKey(req);
+        if (old) await tx.delete(sessions).where(eq(sessions.digest, old));
+        await tx
+          .insert(sessions)
+          .values({
+            playerId: player.id,
+            digest: digest(key),
+            expiresAt: new Date(Date.now() + ttl * 1000),
+          });
+        return true;
+      });
+      if (!created) return fail(401, "Please sign in again.");
+      setCookie(res, key);
+      return reply(200, { ok: true });
+    }
+    if (action === "forgot" || action === "resend") {
+      const { email } = z.object({ email: address }).strict().parse(data);
+      if (!allowed("mail:" + digest(email), 3)) return limited();
+      const [player] = await db
+        .select()
+        .from(players)
+        .where(eq(players.email, email));
+      if (player && (action === "forgot" || !player.verified))
+        void sendLink(
+          player,
+          action === "forgot" ? "reset" : "verify",
+          origin,
+        ).catch(() => console.error("Account mail delivery failed"));
+      return reply(200, { ok: true });
+    }
+    if (action === "verify" || action === "reset") {
+      const input =
+        action === "reset"
+          ? z
+              .object({ token, ...credentials })
+              .strict()
+              .parse(data)
+          : {
+              ...z.object({ token }).strict().parse(data),
+              password: undefined,
+              confirmation: undefined,
+            };
+      if ("password" in input && input.password !== input.confirmation)
+        return fail(400, "Passwords must match.");
+      const key = digest(input.token);
+      const where = and(
+        eq(tokens.digest, key),
+        eq(tokens.purpose, action),
+        gt(tokens.expiresAt, sql`now()`),
+      );
+      const [pending] = await db.select().from(tokens).where(where);
+      const invalid = () =>
+        fail(400, "Link invalid or expired. Request a new link.");
+      if (!pending) return invalid();
+      const passwordHash = input.password
+        ? await derive(input.password)
+        : undefined;
+      const changed = await db.transaction(async (tx) => {
+        const [used] = await tx.delete(tokens).where(where).returning();
+        if (!used) return false;
+        await tx
+          .update(players)
+          .set({ verified: true, passwordHash })
+          .where(eq(players.id, used.playerId));
+        if (passwordHash) {
+          await tx.delete(sessions).where(eq(sessions.playerId, used.playerId));
+          await tx.delete(tokens).where(eq(tokens.playerId, used.playerId));
+        }
+        return true;
+      });
+      if (!changed) return invalid();
+      return reply(200, { ok: true });
+    }
+    return fail(404, "Unknown action.");
+  } catch (e) {
+    if (e instanceof SyntaxError || e instanceof z.ZodError)
+      return fail(400, "Check the form fields and try again.");
+    return fail(503, "Account service unavailable. Try again later.");
+  } finally {
+    busy--;
+  }
+}

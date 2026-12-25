@@ -6,10 +6,10 @@ import { WebSocketTransport } from "@colyseus/ws-transport";
 import { z } from "zod";
 import { codePattern } from "../shared/lobby";
 import { PrivateRoom, guest } from "./lobby";
-import { loadEnvFile } from "node:process";
-import { existsSync } from "node:fs";
+import { accountRequest, identify } from "./accounts";
+import { startOutbox } from "./history";
 
-if (existsSync(".env")) loadEnvFile();
+startOutbox();
 const port = z.coerce
   .number()
   .int()
@@ -59,7 +59,7 @@ server.define("private", PrivateRoom);
 const attempts = new Map<string, number>();
 setInterval(() => attempts.clear(), 60000).unref();
 
-// Expose only private creation, explicit seat requests and token-based returns.
+// All authenticated requests use the same exact browser origin allowlist.
 http.removeAllListeners("request");
 http.on("request", async (req, res) => {
   res.setHeader("Content-Type", "application/json");
@@ -84,13 +84,6 @@ http.on("request", async (req, res) => {
     return reply(build);
   }
   if (req.method === "GET" && req.url === "/health") return reply({ ok: true });
-  const route = req.url
-    ?.split("?")[0]
-    .match(/^\/matchmake\/(create|joinById|reconnect)\/([A-Za-z0-9]+)$/);
-  if (req.method !== "POST" || !route) {
-    res.writeHead(404);
-    return fail("Unknown route");
-  }
   // Only enable on a private network where Nginx overwrites X-Real-IP.
   const forwarded = req.headers["x-real-ip"];
   const ip =
@@ -99,6 +92,14 @@ http.on("request", async (req, res) => {
     isIP(forwarded)
       ? forwarded
       : (req.socket.remoteAddress ?? "");
+  if (req.url?.startsWith("/account/")) return accountRequest(req, res, ip);
+  const route = req.url
+    ?.split("?")[0]
+    .match(/^\/matchmake\/(create|joinById|reconnect)\/([A-Za-z0-9]+)$/);
+  if (req.method !== "POST" || !route) {
+    res.writeHead(404);
+    return fail("Unknown route");
+  }
   const count = (attempts.get(ip) ?? 0) + 1;
   attempts.set(ip, count);
   if (count > 120) return fail("Slow down");
@@ -120,9 +121,23 @@ http.on("request", async (req, res) => {
         .parse(data);
       return reply(await matchMaker.reconnect(id, token));
     }
+    const member = z
+      .object({ account: z.literal(true), kart: guest.shape.kart })
+      .strict()
+      .safeParse(data);
     const result = guest.safeParse(data);
-    if (!result.success) return fail("Invalid guest");
-    const options = { player: result.data, grace, hz };
+    if (!member.success && !result.success) return fail("Invalid guest");
+    if (
+      member.success &&
+      (!origin || !req.headers["content-type"]?.startsWith("application/json"))
+    )
+      return fail("Forbidden");
+    const identity = member.success ? await identify(req) : undefined;
+    if (member.success && !identity) return fail("Sign in again");
+    const player = member.success
+      ? { nickname: "@" + identity!.username, kart: member.data.kart }
+      : result.data!;
+    const options = { player, identity, grace, hz };
     if (method === "create" && id === "private")
       return reply(await matchMaker.create("private", options));
     if (method === "joinById")

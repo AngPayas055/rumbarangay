@@ -1,3 +1,4 @@
+import { AccountButton } from "./accounts";
 import build from "../build-info.json";
 import { useNetwork } from "../game/network";
 import { Garage } from "./garage";
@@ -103,6 +104,7 @@ export function ModeSelection() {
           <h1>
             RUMBA<span>RANGAY</span>
           </h1>
+          <AccountButton />
           <button
             className="openGarage"
             aria-label="Garage"

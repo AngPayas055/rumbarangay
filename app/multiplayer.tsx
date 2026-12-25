@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useAccount, lobbyEndpoint } from "./accounts";
 import type { Room } from "colyseus.js";
 import { NetworkDrive, useNetwork } from "../game/network";
 import { circuits, loadTrack } from "../game/catalog";
@@ -23,6 +24,9 @@ function kart() {
 }
 type Session = { room?: Room; active: boolean; grace: number };
 export function Multiplayer({ close }: { close: () => void }) {
+  const player = useAccount((s) => s.profile);
+  const [asGuest, setAsGuest] = useState(false);
+  const signed = player && !asGuest;
   const [name, setName] = useState(""),
     [code, setCode] = useState("");
   const [status, setStatus] = useState("Disconnected"),
@@ -92,7 +96,7 @@ export function Multiplayer({ close }: { close: () => void }) {
   }, [run, circuit, id]);
   async function connect(join: boolean) {
     if (session.current) return;
-    if (!name.trim()) return setNote("Enter a nickname.");
+    if (!signed && !name.trim()) return setNote("Enter a nickname.");
     if (join && !codePattern.test(code))
       return setNote("Check the six-character room code.");
     const current: Session = { active: true, grace: 15 };
@@ -115,11 +119,7 @@ export function Multiplayer({ close }: { close: () => void }) {
     try {
       const { Client } = await import("colyseus.js");
       if (!current.active) return;
-      const endpoint =
-        process.env.NEXT_PUBLIC_LOBBY_URL ||
-        (location.protocol === "https:"
-          ? "wss://" + location.host
-          : "ws://" + location.hostname + ":2567");
+      const endpoint = lobbyEndpoint();
       const client = new Client(endpoint);
       function attach(room: Room) {
         if (!current.active) {
@@ -179,7 +179,9 @@ export function Multiplayer({ close }: { close: () => void }) {
         send({ type: "sync" });
         if (!latest.current?.preparing) send({ type: "kart", kart: kart() });
       }
-      const guest = { nickname: name, kart: kart() };
+      const guest = signed
+        ? { account: true, kart: kart() }
+        : { nickname: name, kart: kart() };
       attach(
         await (join
           ? client.joinById(code, guest)
@@ -188,15 +190,17 @@ export function Multiplayer({ close }: { close: () => void }) {
     } catch (e) {
       const message = e instanceof Error ? e.message : "";
       fail(
-        message === "Room full or preparing"
-          ? "Room is full or preparing a race."
-          : message === "Room unavailable"
-            ? "Room not found. Check the code."
-            : message === "Invalid guest"
-              ? "Use a nickname with letters or numbers."
-              : message === "Slow down"
-                ? "Too many attempts. Try again in a minute."
-                : "Server unavailable. Please try again later.",
+        message === "Sign in again"
+          ? "Session expired. Sign in again or join as a guest."
+          : message === "Room full or preparing"
+            ? "Room is full or preparing a race."
+            : message === "Room unavailable"
+              ? "Room not found. Check the code."
+              : message === "Invalid guest"
+                ? "Use a nickname with letters or numbers."
+                : message === "Slow down"
+                  ? "Too many attempts. Try again in a minute."
+                  : "Server unavailable. Please try again later.",
       );
     } finally {
       clearTimeout(deadline);
@@ -409,15 +413,24 @@ export function Multiplayer({ close }: { close: () => void }) {
           </>
         ) : (
           <fieldset disabled={status !== "Disconnected"}>
-            <label>
-              Nickname
-              <input
-                maxLength={20}
-                placeholder="Driver name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
+            {player && (
+              <button onClick={() => setAsGuest(!asGuest)}>
+                {signed
+                  ? "Racing as @" + player.username + " / Switch to guest"
+                  : "Use @" + player.username}
+              </button>
+            )}
+            {!signed && (
+              <label>
+                Nickname
+                <input
+                  maxLength={20}
+                  placeholder="Driver name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+            )}
             <button className="go" onClick={() => connect(false)}>
               Create Room
             </button>

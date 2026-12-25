@@ -22,6 +22,8 @@ COPY --from=build /app/backend/dist/backend ./dist/backend
 COPY --from=build /app/backend/dist/shared ./dist/shared
 COPY --from=build /app/backend/dist/game ./dist/game
 COPY --from=build /app/public/geo /app/public/geo
+COPY backend/migrations ./migrations
+RUN mkdir outbox && chown node:node outbox
 USER node
 EXPOSE 2567
 CMD ["node", "dist/backend/server.js"]

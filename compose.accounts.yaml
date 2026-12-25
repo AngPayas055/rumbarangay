@@ -1,0 +1,54 @@
+name: rumbarangay-accounts-local
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: rum
+      POSTGRES_DB: rum
+      POSTGRES_PASSWORD: ${ACCOUNT_DB_PASSWORD:?Generate the local env file first}
+    networks: [data]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "rum", "-d", "rum"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports: ["127.0.0.1:8025:8025"]
+    networks: [data,local]
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        BUILD_ENV: local
+        BUILD_SHA: ${BUILD_SHA:-unknown}
+    environment:
+      NODE_ENV: development
+      ACCOUNTS_ENABLED: "1"
+      DATABASE_URL: postgres://rum:${ACCOUNT_DB_PASSWORD:?Generate the local env file first}@postgres:5432/rum
+      SMTP_URL: smtp://mailpit:1025
+      FRONTEND_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      RESULT_OUTBOX: /app/backend/outbox
+    command: ["sh","-ec","node dist/backend/migrate.js && exec node dist/backend/server.js"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    networks: [data,local]
+    ports: ["127.0.0.1:2567:2567"]
+    volumes: [outbox:/app/backend/outbox]
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:2567/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+networks:
+  data:
+    internal: true
+  local: {}
+volumes:
+  pgdata: {}
+  outbox: {}

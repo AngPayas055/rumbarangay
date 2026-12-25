@@ -1,3 +1,5 @@
+import { validSeats, type Identity } from "./accounts";
+import { startRecording } from "./history";
 import { Driving, controls } from "./driving";
 import { Room, type Client } from "@colyseus/core";
 import { randomInt } from "node:crypto";
@@ -72,6 +74,8 @@ export class PrivateRoom extends Room {
   private lobby!: Lobby;
   private limits = new WeakMap<Client, { until: number; count: number }>();
   private drive?: Driving;
+  private members = new Map<string, Identity>();
+  private record?: ReturnType<typeof startRecording>;
   private timer?: ReturnType<typeof setInterval>;
   private traffic = new WeakMap<Client, { until: number; count: number }>();
   onCreate({ grace, hz }: { grace: number; hz: number }) {
@@ -145,9 +149,10 @@ export class PrivateRoom extends Room {
         this.cancel();
         this.broadcast("notice", "A circuit failed to load. Try again.");
       } else {
+        if (drive.loaded.has(p.id)) return true;
         drive.loaded.add(p.id);
         s.loaded = drive.loaded.size;
-        if (s.loaded === s.players.length) this.startDriving(drive);
+        if (s.loaded === s.players.length) void this.authorizeStart(drive);
       }
       this.publish();
       return true;
@@ -187,6 +192,26 @@ export class PrivateRoom extends Room {
     this.publish();
     return true;
   }
+  private async authorizeStart(drive: Driving) {
+    if (this.members.size) {
+      const valid = await validSeats([...this.members.values()]).catch(
+        () => false,
+      );
+      if (this.drive !== drive) return;
+      if (!valid) {
+        this.cancel();
+        this.broadcast(
+          "notice",
+          "Account check failed. Rejoin after signing in or play as a guest.",
+        );
+        this.publish();
+        return;
+      }
+    }
+    this.record = startRecording(this.lobby, this.members);
+    this.startDriving(drive);
+    if (this.members.size) this.publish();
+  }
   private startDriving(drive: Driving) {
     this.lobby.driving = true;
     this.lobby.race = drive.race;
@@ -220,7 +245,11 @@ export class PrivateRoom extends Room {
     clearInterval(this.timer);
     this.timer = undefined;
     this.lobby.driving = false;
-    if (this.lobby.race) delete this.lobby.race.secondsLeft;
+    if (this.lobby.race) {
+      delete this.lobby.race.secondsLeft;
+      this.record?.(this.lobby.race.results);
+    }
+    this.record = undefined;
     this.lobby.players.forEach((p) => (p.ready = false));
     this.cancel();
   }
@@ -230,9 +259,19 @@ export class PrivateRoom extends Room {
     this.lobby.preparing = false;
     if (this.lobby.players.length < this.maxClients) void this.unlock();
   }
-  onJoin(c: Client, { player }: { player: Guest }) {
+  onJoin(
+    c: Client,
+    { player, identity }: { player: Guest; identity?: Identity },
+  ) {
     const s = this.lobby;
     if (s.preparing) throw Error("Preparing");
+    if (identity) {
+      if (
+        [...this.members.values()].some((m) => m.playerId === identity.playerId)
+      )
+        throw Error("Player already joined");
+      this.members.set(c.sessionId, identity);
+    }
     s.host ||= c.sessionId;
     s.players.push({ ...player, id: c.sessionId, online: true, ready: false });
     this.publish();
@@ -255,6 +294,7 @@ export class PrivateRoom extends Room {
         /* Seat expired. */
       }
     }
+    this.members.delete(p.id);
     this.drive?.remove(p.id);
     s.players = s.players.filter((other) => other !== p);
     if (s.host === p.id)
