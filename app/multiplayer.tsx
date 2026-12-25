@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Room } from "colyseus.js";
 import { NetworkDrive, useNetwork } from "../game/network";
 import { circuits, loadTrack } from "../game/catalog";
+import { time } from "../game/race";
 import { choose } from "../game/session";
 import { useHud } from "../game/input";
 import { Garage } from "./garage";
@@ -59,7 +60,9 @@ export function Multiplayer({ close }: { close: () => void }) {
     useHud.setState({ paused: true });
     choose(null);
   }
-  const run = state?.preparing ? state.run : undefined;
+  const [dismissed, setDismissed] = useState<number>();
+  const classified = state?.race?.results.some((result) => result.id === id);
+  const run = state?.preparing && !classified ? state.run : undefined;
   const circuit = state?.circuit;
   const latest = useRef<Lobby | undefined>(undefined);
   useEffect(() => {
@@ -94,6 +97,7 @@ export function Multiplayer({ close }: { close: () => void }) {
       return setNote("Check the six-character room code.");
     const current: Session = { active: true, grace: 15 };
     session.current = current;
+    setDismissed(undefined);
     setStatus("Connecting");
     setNote("");
     function fail(message: string) {
@@ -139,7 +143,11 @@ export function Multiplayer({ close }: { close: () => void }) {
           if (!current.active) return;
           current.grace = s.grace;
           latest.current = s;
-          if (!s.preparing) stopDrive();
+          if (
+            !s.preparing ||
+            s.race?.results.some((result) => result.id === room.sessionId)
+          )
+            stopDrive();
           else useNetwork.getState().drive?.update(s);
           setState(s);
         });
@@ -197,6 +205,79 @@ export function Multiplayer({ close }: { close: () => void }) {
 
   const me = state?.players.find((p) => p.id === id);
   const host = state?.host === id;
+  if (state?.race && classified && dismissed !== state.run) {
+    const { results, secondsLeft, circuit } = state.race;
+    const waiting = state.players.filter(
+      (p) => state.driving && !results.some((r) => r.id === p.id),
+    );
+    return (
+      <div className="race-panel">
+        <section className="online" aria-label="Multiplayer standings">
+          <div className="lobbyBar">
+            <small>{tracks[circuit]}</small>
+            <strong>{status}</strong>
+          </div>
+          <h1>{state.driving ? "Finished" : "Race results"}</h1>
+          <table className="onlineResults">
+            <thead>
+              <tr>
+                <th>Place</th>
+                <th>Driver</th>
+                <th>Total time</th>
+              </tr>
+            </thead>
+            <tbody>
+              {results.map((result) => (
+                <tr key={result.id} aria-current={result.id === id}>
+                  <td>{"dnf" in result ? "DNF" : result.position}</td>
+                  <td>
+                    {result.nickname}
+                    {result.id === id ? " (you)" : ""}
+                  </td>
+                  <td>{"dnf" in result ? result.dnf : time(result.timeMs)}</td>
+                </tr>
+              ))}
+              {waiting.map((p) => (
+                <tr key={p.id}>
+                  <td>-</td>
+                  <td>{p.nickname}</td>
+                  <td>{p.online ? "Racing" : "Reconnecting"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {state.driving ? (
+            <p>Waiting for other drivers / {secondsLeft}s left</p>
+          ) : (
+            <div className="gridActions">
+              <button
+                className="go"
+                disabled={status !== "Connected"}
+                onClick={() => {
+                  send({ type: "ready", ready: true });
+                  setDismissed(state.run);
+                }}
+              >
+                Ready for rematch
+              </button>
+              <button onClick={() => setDismissed(state.run)}>
+                Back to lobby
+              </button>
+            </div>
+          )}
+          <button
+            className="exit"
+            onClick={() => {
+              leave();
+              close();
+            }}
+          >
+            Leave Room / Main Menu
+          </button>
+        </section>
+      </div>
+    );
+  }
   if (drive)
     return (
       <div className="netStatus" role="status">
@@ -206,7 +287,10 @@ export function Multiplayer({ close }: { close: () => void }) {
             (ping === undefined ? "..." : ping + " ms") +
             " / " +
             state.players.filter((p) => p.online).length +
-            " drivers"
+            " drivers" +
+            (state.race?.secondsLeft === undefined
+              ? ""
+              : " / " + state.race.secondsLeft + "s left")
           : "Loading grid " + state?.loaded + " / " + state?.players.length}
       </div>
     );

@@ -10,7 +10,16 @@ export const codePattern = new RegExp("^[" + alphabet + "]{6}$");
 export type Kart = { model: Model; paint: Paint };
 export type Guest = { nickname: string; kart: Kart };
 export type Player = Guest & { id: string; ready: boolean; online: boolean };
+export type RaceResult = { id: string; nickname: string } & (
+  { position: number; timeMs: number } | { dnf: "Disconnected" | "Time limit" }
+);
+export type OnlineRace = {
+  circuit: Circuit;
+  results: RaceResult[];
+  secondsLeft?: number;
+};
 export type Lobby = {
+  race?: OnlineRace;
   code: string;
   players: Player[];
   host: string;

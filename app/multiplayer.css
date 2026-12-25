@@ -134,3 +134,27 @@
     padding: 5px;
   }
 }
+
+.onlineResults {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.onlineResults th,
+.onlineResults td {
+  padding: 10px 4px;
+  border-bottom: 1px solid #395275;
+}
+.onlineResults td:nth-child(2) {
+  overflow-wrap: anywhere;
+}
+.onlineResults :is(th, td):last-child {
+  text-align: right;
+}
+.onlineResults th {
+  color: #60ffe2;
+}
+.onlineResults tr[aria-current="true"] {
+  color: #ffdc36;
+}

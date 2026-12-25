@@ -36,7 +36,10 @@ For a phone on a LAN, use the development machine's reachable address in the pub
 1. Open Multiplayer in two separate browser sessions. Enter guest nicknames. Create Room in one and enter its six-character code in the other.
 2. The host selects San Juanico, Marilaque Mountain or Route 955 Highland. A circuit change clears everyone's readiness. Open Garage to change the current kart or paint. Opening it clears your ready flag. Closing it sends your selected model and body, accent and spoiler colors. Garage preferences are shared with single-player.
 3. Each driver selects Ready. At least two drivers must be present, connected and ready. Only the host can enter preparation. The room locks and each browser loads the selected circuit. Every scene must render and report ready before the server starts driving. A failed load, departure during preparation or 60-second timeout returns the group to the lobby.
-4. Use the usual controls. Pause releases your inputs while other drivers continue. Pause > Main Menu leaves the session. An active drive continues until the last driver leaves. There are no multiplayer results, collisions between karts, or late joins.
+4. Use the usual controls. Pause releases your inputs while other drivers continue. Pause > Main Menu leaves the session. There are no collisions between karts or late joins during a race.
+5. Each featured circuit requires one lap. Cross the ordered checkpoints (88 on San Juanico, 83 on Marilaque and 92 on Highland) before crossing the finish line forward. The initial grid crossing, reverse crossings and recovery jumps do not count. The server times each driver from the shared start and interpolates the crossing within a physics step. Equal unrounded times retain grid order.
+6. Finishers see their position and time while the remaining drivers continue. The race ends when everyone has finished or retired, two minutes after the winner, or 30 minutes after the start, whichever comes first. Drivers who leave or exhaust reconnect grace before finishing are marked DNF. Running out of time also counts as DNF. Recorded finishes survive departures for the rest of that run.
+7. Select **Back to lobby** to return unready or **Ready for rematch** to return ready. Once everyone is ready the host selects **Prepare race**. The room code stays the same and all timing, checkpoints, inputs and results start fresh.
 
 Next loads the Colyseus client on demand. HTTP accepts only private creation, joining by code and reconnecting by token. The server reserves a seat and Colyseus upgrades the connection over WebSocket. The room code is the room ID. The server samples a restricted alphabet, checks a process-local set before allocation and releases the code on disposal.
 
@@ -72,6 +75,8 @@ Keep ../public/geo available relative to backend at runtime. Use the same circui
 Run one instance. Set PORT, GRACE_SECONDS and FRONTEND_ORIGINS for the target environment. Terminate TLS at the platform or proxy and forward HTTP and WebSocket upgrades on all paths to the same service. Use GET /health as the probe. Set NEXT_PUBLIC_LOBBY_URL to the public wss:// host before building the frontend. Verify two sessions through that host before releasing. No deployment or remote Git operations were performed.
 
 ## Verification and limitations
+
+Run **npm test** in backend/ for full laps with two AI drivers using server controls, same-tick finishing order, checkpoints, recovery, DNF and input validation. For the results browser test, build the backend and leave port 2567 free. Start the frontend on http://127.0.0.1:3000 with the default local lobby URL, then run **node race-completion-test.mjs** from the Git root. The test launches its own loopback backend with accelerated simulation in a child process, checks two independent browsers, starts a rematch and disconnects a driver. The normal server has no acceleration or test commands.
 
 From the root, run `npx tsc --noEmit`, `npm run lint`, `npm test` and `npm run build`. In backend run `npm run typecheck`, `npm run lint`, `npm test` and `npm run build`. Backend tests start isolated processes on ports 2598 and 2599.
 

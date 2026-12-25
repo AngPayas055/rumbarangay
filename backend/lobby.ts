@@ -72,6 +72,7 @@ export class PrivateRoom extends Room {
   private lobby!: Lobby;
   private limits = new WeakMap<Client, { until: number; count: number }>();
   private drive?: Driving;
+  private timer?: ReturnType<typeof setInterval>;
   private traffic = new WeakMap<Client, { until: number; count: number }>();
   onCreate({ grace, hz }: { grace: number; hz: number }) {
     this.roomId = allocate();
@@ -178,6 +179,7 @@ export class PrivateRoom extends Room {
           this.publish();
         }
       }, 60000);
+      delete s.race;
       s.preparing = true;
       if (s.players.length < this.maxClients) void this.lock();
     } else if (m.type === "cancel" && s.preparing) this.cancel();
@@ -187,18 +189,40 @@ export class PrivateRoom extends Room {
   }
   private startDriving(drive: Driving) {
     this.lobby.driving = true;
+    this.lobby.race = drive.race;
     void this.lock();
     const interval = 1000 / this.lobby.hz;
-    let elapsed = 0;
-    this.setSimulationInterval((dt) => {
-      elapsed = Math.min(elapsed + dt, interval * 5);
-      if (elapsed < interval) return;
-      while (elapsed >= interval) {
-        drive.tick();
-        elapsed -= interval;
+    // Keep the room clock running for lobby timers between races.
+    const started = performance.now();
+    let simulated = 0;
+    this.timer = setInterval(() => {
+      const now = performance.now() - started;
+      // Bound physics catch-up without discarding time from the race clock.
+      simulated = Math.max(simulated, now - interval * 5);
+      if (now - simulated < interval) return;
+      const { results, secondsLeft } = drive.race;
+      const count = results.length;
+      while (now - simulated >= interval) {
+        drive.tick(simulated);
+        simulated += interval;
+        if (drive.complete) {
+          this.finish();
+          this.publish();
+          return;
+        }
       }
+      if (count !== results.length || secondsLeft !== drive.race.secondsLeft)
+        this.publish();
       this.broadcast("frame", drive.frame);
     }, Math.floor(interval));
+  }
+  private finish() {
+    clearInterval(this.timer);
+    this.timer = undefined;
+    this.lobby.driving = false;
+    if (this.lobby.race) delete this.lobby.race.secondsLeft;
+    this.lobby.players.forEach((p) => (p.ready = false));
+    this.cancel();
   }
   private cancel() {
     this.drive = undefined;
@@ -235,9 +259,11 @@ export class PrivateRoom extends Room {
     s.players = s.players.filter((other) => other !== p);
     if (s.host === p.id)
       s.host = (s.players.find((p) => p.online) ?? s.players[0])?.id ?? "";
+    if (s.driving && this.drive?.complete) this.finish();
     this.publish();
   }
   onDispose() {
+    clearInterval(this.timer);
     active.delete(this.roomId);
   }
 }
