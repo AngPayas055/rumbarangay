@@ -32,15 +32,18 @@ async function request(action: string, data: Record<string, string> = {}) {
   if (!res.ok) throw Error(body.error || "Account service unavailable.");
   return body;
 }
+let revision = 0;
 async function refresh() {
+  const pending = ++revision;
   const { enabled, profile } = await request("me");
+  if (pending !== revision) return;
   useAccount.setState({ enabled: !!enabled, profile: profile ?? null });
 }
 
 function DriverProfile({ player: p }: { player: Profile }) {
   return (
     <>
-      <header className="driverIdentity">
+      <div className="driverIdentity">
         <svg
           viewBox="0 0 64 64"
           width="68"
@@ -62,7 +65,7 @@ function DriverProfile({ player: p }: { player: Profile }) {
           <h1>{p.username}</h1>
           <span>Joined {new Date(p.createdAt).toLocaleDateString()}</span>
         </div>
-      </header>
+      </div>
       <dl className="driverStats">
         {Object.entries({
           "Total races": p.total,
@@ -147,7 +150,11 @@ export function AccountButton() {
     readLink();
     check();
     window.addEventListener("hashchange", readLink);
-    return () => window.removeEventListener("hashchange", readLink);
+    window.addEventListener("focus", check);
+    return () => {
+      window.removeEventListener("hashchange", readLink);
+      window.removeEventListener("focus", check);
+    };
   }, []);
   function switchTo(next: Action) {
     setMessage("");
@@ -177,7 +184,10 @@ export function AccountButton() {
       await request(action, values);
       form.reset();
       switchTo("login");
-      if (action === "login" || action === "logout" || link) await refresh();
+      if (action === "logout") {
+        revision++;
+        useAccount.setState({ profile: null });
+      } else if (action === "login" || link) await refresh();
       if (page === "register" || page === "resend")
         setMessage("Check your email for the verification link.");
       if (page === "forgot")

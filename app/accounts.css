@@ -1,4 +1,5 @@
 .circuitTop .accountEntry {
+  min-height: 34px;
   margin: 0 0 0 auto;
   padding: 8px 14px;
   background: #11344c;
@@ -50,7 +51,7 @@
   font-size: 11px;
   letter-spacing: 2px;
 }
-.accountPanel h1 {
+.circuitTop .accountPanel h1 {
   font-size: clamp(26px, 5vw, 38px);
   margin: 8px 0 16px;
   overflow-wrap: anywhere;
@@ -113,6 +114,9 @@
 }
 .driverIdentity svg {
   flex: none;
+}
+.driverIdentity > div {
+  min-width: 0;
 }
 .driverIdentity h1 {
   margin: 3px 0;

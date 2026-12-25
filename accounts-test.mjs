@@ -125,7 +125,7 @@ await assert.rejects(
   client.create("private", { account: true, playerId: "forged", kart }),
 );
 for (let i = 1; i <= 2; i++) {
-  const host = await client.create("private", { account: true, kart });
+  let host = await client.create("private", { account: true, kart });
   let state;
   host.onMessage("lobby", (s) => (state = s));
   host.onMessage("frame", () => {});
@@ -146,6 +146,17 @@ for (let i = 1; i <= 2; i++) {
   assert.equal(state.players[0].nickname, "@" + username);
   assert.notEqual(state.players[1].nickname, "@" + username);
   assert.doesNotMatch(JSON.stringify(state), /playerId|digest|password|email/);
+  if (i === 1) {
+    const token = host.reconnectionToken;
+    host.connection.close();
+    await delay(300);
+    await assert.rejects(guest.reconnect(token));
+    host = await client.reconnect(token);
+    host.onMessage("lobby", (s) => (state = s));
+    host.onMessage("frame", () => {});
+    host.send("command", { type: "sync" });
+    await until(() => state.players.every((p) => p.online));
+  }
   for (const room of [host, other])
     room.send("command", { type: "ready", ready: true });
   await until(() => state.players.every((p) => p.ready));
@@ -209,3 +220,28 @@ try {
 } finally {
   await browser.close();
 }
+
+const denied = await fetch(api + "/account/me", {
+  method: "POST",
+  headers: {
+    Origin: "https://untrusted.invalid",
+    Cookie: cookie,
+    "Content-Type": "application/json",
+  },
+  body: "{}",
+});
+assert.equal(denied.status, 403);
+let throttled = false;
+for (let i = 0; i < 22; i++) {
+  const response = await fetch(api + "/account/login", {
+    method: "POST",
+    headers: { Origin: origin, "Content-Type": "application/json" },
+    body: "{}",
+  });
+  if (response.status === 429) {
+    throttled = true;
+    break;
+  }
+}
+assert.ok(throttled);
+console.log("Origin enforcement and rate limiting passed");

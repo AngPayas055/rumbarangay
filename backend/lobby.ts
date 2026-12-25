@@ -130,6 +130,14 @@ export class PrivateRoom extends Room {
         client.send("notice", "That change is unavailable.");
     });
   }
+  async permitsReturn(
+    id: string,
+    resolve: () => Promise<Identity | undefined>,
+  ) {
+    const account = this.members.get(id);
+    if (!account) return true;
+    return (await resolve())?.digest === account.digest;
+  }
   private publish() {
     this.broadcast("lobby", this.lobby);
   }

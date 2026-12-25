@@ -297,7 +297,7 @@ export async function accountRequest(
               password: undefined,
               confirmation: undefined,
             };
-      if ("password" in input && input.password !== input.confirmation)
+      if (input.password !== input.confirmation)
         return fail(400, "Passwords must match.");
       const key = digest(input.token);
       const where = and(

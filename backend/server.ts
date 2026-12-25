@@ -119,7 +119,16 @@ http.on("request", async (req, res) => {
         .object({ reconnectionToken: z.string().max(128) })
         .strict()
         .parse(data);
-      return reply(await matchMaker.reconnect(id, token));
+      const seat = await matchMaker.reconnect(id, token);
+      const room = matchMaker.getLocalRoomById(id);
+      if (
+        !(room instanceof PrivateRoom) ||
+        !(await room.permitsReturn(seat.sessionId, async () =>
+          origin ? identify(req) : undefined,
+        ))
+      )
+        return fail("Sign in again");
+      return reply(seat);
     }
     const member = z
       .object({ account: z.literal(true), kart: guest.shape.kart })

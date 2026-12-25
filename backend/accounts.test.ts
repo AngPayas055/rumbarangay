@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import type { IncomingMessage } from "node:http";
+import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db, players, races, pool, sessions } from "./database";
 import { persist, profile, startRecording } from "./history";
-import { validSeats } from "./accounts";
+import { identify, validSeats } from "./accounts";
 import type { Lobby } from "../shared/lobby";
 
 test(
@@ -27,8 +28,26 @@ test(
       await db.delete(players).where(eq(players.id, player.id));
       await pool.end();
     });
-    const member = { playerId: player.id, username, digest: randomUUID() };
-    await db.insert(sessions).values({ ...member, expiresAt: new Date(0) });
+    const raw = randomBytes(32).toString("base64url");
+    const member = {
+      playerId: player.id,
+      username,
+      digest: createHash("sha256").update(raw).digest("hex"),
+    };
+    const req = { headers: { cookie: "rum_local=" + raw } } as IncomingMessage;
+    await db
+      .insert(sessions)
+      .values({
+        playerId: member.playerId,
+        digest: member.digest,
+        expiresAt: new Date(Date.now() + 60000),
+      });
+    assert.equal((await identify(req))?.playerId, player.id);
+    await db
+      .update(sessions)
+      .set({ expiresAt: new Date(0) })
+      .where(eq(sessions.digest, member.digest));
+    assert.equal(await identify(req), undefined);
     assert.equal(await validSeats([member]), false);
     assert.equal(startRecording({} as Lobby, new Map()), undefined);
     const sample = (position: number | null, timeMs: number | null) => {

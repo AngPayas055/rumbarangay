@@ -47,3 +47,10 @@ test "$(sql 'select count(distinct player_id) from race_results')" = 1
 test "$(sql 'select min(time_ms) from race_results')" = 311000
 dc exec -T backend node -e 'if(require("fs").readdirSync("outbox").length)process.exit(1)'
 echo "PostgreSQL restart, durable recovery, guest exclusion and distinct rematches passed"
+dc exec -T postgres pg_dump -U rum -d rum -Fc -f /tmp/players.dump
+dc exec -T postgres createdb -U rum rum_restore
+dc exec -T postgres pg_restore -U rum -d rum_restore --exit-on-error --no-owner /tmp/players.dump
+test "$(dc exec -T postgres psql -X -U rum -d rum_restore -Atc 'select count(*) from race_results')" = 4
+echo "Backup restored into a separate database"
+dc stop backend
+GAME_URL=http://127.0.0.1:3000 node race-completion-test.mjs
