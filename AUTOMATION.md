@@ -1,6 +1,19 @@
 # Reviewed application releases
 
-Deployment is off by default. Keep the repository variable PRODUCTION_DEPLOY_ENABLED unset until review and staging validation are complete. The target is the existing single-host layout in [DEPLOYMENT.md](DEPLOYMENT.md). Verify it against the actual EC2 instance before enabling. This workflow does not provision infrastructure or apply changes to Compose, Nginx, DNS, environment files or certificates.
+Production deployment is enabled with **PRODUCTION_DEPLOY_ENABLED=true**. The workflow targets the existing single-host layout in [DEPLOYMENT.md](DEPLOYMENT.md). It leaves infrastructure, Compose configuration, Nginx, DNS, environment files and certificates in place.
+
+## First controlled release
+
+| Verification | Result |
+| --- | --- |
+| [Production connectivity #51748988609](https://github.com/AngPayas055/rumbarangay/actions/runs/51748988609) | Passed on main at f37dc310. GitHub OIDC, AWS role authentication, SSH over Systems Manager, host key verification and host readiness checks succeeded without restarting services. |
+| [Disposable staging and rollback #51750878776](https://github.com/AngPayas055/rumbarangay/actions/runs/51750878776) | Passed on a GitHub-hosted runner. The release script activated f37dc310, rejected 437e8c24 after an intentional build-number mismatch and restored both original image IDs. HTTPS, WSS, version checks, multiplayer and offline racing passed. |
+
+The rehearsal blocked overlapping releases and preserved the staging proxy, environment file and TLS certificates. It used loopback TLS and local Docker images. The first production rollout will exercise image transfer over the live SSM tunnel.
+
+1. Require a reviewed pull request and successful **Production Docker validation** before merging to main. Pull request runs skip deployment.
+2. After the manual merge, wait for validation on the new main commit. Confirm the commit SHA, notify players that active rooms will end and approve the protected production environment only when ready.
+3. Monitor activation and rollback logs. Confirm both /version endpoints report the merged SHA and the same build number, then verify a two-player session. If verification fails, follow [Operation and recovery](#operation-and-recovery).
 
 ## Build identity
 
@@ -10,7 +23,7 @@ Use npm run dev or npm run build in each package. Both generate their own ignore
 
 ## SSH through Systems Manager
 
-Keep the repository switch PRODUCTION_DEPLOY_ENABLED unset or false, including during connectivity checks. Preserve main-only branch rules and required approval on the production environment. Only deploy and connectivity request id-token write. Validation has read-only repository access. Both AWS jobs install or verify the [Ubuntu Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/install-plugin-debian-and-ubuntu.html) and use the [AWS CLI web identity provider](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-role.html) with a temporary runner-only token file. No permanent AWS keys or public SSH ingress are needed.
+Preserve main-only branch rules and required approval on the production environment. Only deploy and connectivity request id-token write. Validation has read-only repository access. Both AWS jobs install or verify the [Ubuntu Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/install-plugin-debian-and-ubuntu.html) and use the [AWS CLI web identity provider](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-role.html) with a temporary runner-only token file. No permanent AWS keys or public SSH ingress are needed.
 
 Confirm these production environment variables.
 
@@ -53,7 +66,7 @@ On key rotation repeat verification before replacing the secret. Never disable s
 
 ## Verification and staging
 
-After review and merge with deployments disabled, manually run **Verify production connectivity** on main and approve the protected environment. It runs read-only checks over pinned SSH. No upload, Docker load, container change or room creation occurs. SSH success followed by a failed readiness step is expected until the prerequisites above are complete. Resolve missing tools or permissions and rerun. If authentication fails, check the matched subject, trust policy, SSM document permissions, sshd and both key types in order.
+To repeat the connectivity check, manually run **Verify production connectivity** on main and approve the protected environment. It runs read-only checks over pinned SSH. No upload, Docker load, container change or room creation occurs. SSH success followed by a failed readiness step is expected until the prerequisites above are complete. Resolve missing tools or permissions and rerun. If authentication fails, check the matched subject, trust policy, SSM document permissions, sshd and both key types in order.
 
 The 58fad30 Compose file uses project rumbarangay, services frontend and backend and rumbarangay-frontend and rumbarangay-backend images selected by RELEASE. The only Compose differences in this branch are build arguments. The older host file can activate prebuilt images with RELEASE and --no-build. First preflight and rollback allow older images without /version. The candidate must serve matching metadata. Confirm live configuration has no drift from this baseline. Keep a reviewed probe copy available for manual recovery because 58fad30 lacks deploy/probe.cjs.
 
@@ -63,7 +76,7 @@ Run bash deploy/ssm-test.sh, bash deploy/release-test.sh and bash deploy/check-l
 PROBE_ENV=staging bash deploy/release.sh FULL_SHA BUILD_NUMBER PLAY_HOST ROOMS_HOST
 ```
 
-Use BUILD_ENV=staging, matching production-style build arguments and staging DNS. Repeat with an incorrect build number, confirm a failed exit, restored image IDs, HTTPS and WSS. Review the staging results before considering activation. Leave the switch disabled for this change. Once separately enabled, only validated pushes to main can request deployment approval. Protect main against direct pushes.
+Use BUILD_ENV=staging, matching production-style build arguments and staging DNS. Repeat with an incorrect build number, confirm a failed exit, restored image IDs, HTTPS and WSS. Review the staging results before approving a rollout. Keep direct pushes to main blocked.
 
 ## Operation and recovery
 
