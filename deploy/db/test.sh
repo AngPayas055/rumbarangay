@@ -42,7 +42,7 @@ age-keygen -o "$sandbox/recovery.agekey"
 age-keygen -y "$sandbox/recovery.agekey" > "$dbdir/recipient"
 echo rum-test-archive > "$dbdir/bucket"
 mock=$(docker run -d -p 127.0.0.1:15000:5000 motoserver/moto:5.1.11)
-curl -fsS --retry 12 --retry-connrefused --retry-delay 2 http://127.0.0.1:15000/ >/dev/null
+curl -fsS --retry 12 --retry-all-errors --retry-delay 2 http://127.0.0.1:15000/ >/dev/null
 aws s3api create-bucket --bucket rum-test-archive --create-bucket-configuration LocationConstraint=ap-southeast-1
 sql(){ dc exec -T postgres psql -X -U postgres -d rum -v ON_ERROR_STOP=1 -Atc "$1"; }
 dc up -d --wait postgres
