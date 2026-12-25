@@ -1,0 +1,54 @@
+name: Disposable staging and rollback
+on:
+  push:
+    branches: [staging/rollback-rehearsal]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rehearsal:
+    if: github.ref == 'refs/heads/staging/rollback-rehearsal'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Check Docker and install browser test dependencies
+        run: |
+          docker compose version
+          docker buildx version
+          npm ci --no-audit --no-fund
+          npx --no-install playwright install --with-deps chromium
+
+      - name: Exercise rollout and rollback paths
+        run: |
+          bash deploy/release-test.sh
+          bash deploy/ssm-test.sh
+
+      - name: Build and test the TLS stack, multiplayer and offline racing
+        timeout-minutes: 25
+        env:
+          REHEARSE_ROLLBACK: "1"
+          TEST_BROWSER: chromium
+          TEMP: ${{ runner.temp }}
+          DEPLOY_LOG: ${{ runner.temp }}/compose-failure.log
+        run: bash deploy/check-local.sh
+
+      - name: Save container diagnostics
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: compose-failure
+          path: ${{ runner.temp }}/compose-failure.log
+          if-no-files-found: ignore
+          retention-days: 3

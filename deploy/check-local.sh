@@ -36,6 +36,10 @@ dc config --quiet
 export BUILD_SHA=$(git rev-parse HEAD)
 export BUILD_NUMBER=${GITHUB_RUN_NUMBER:-1}
 export BUILD_ENV=validation BUILD_TIMESTAMP=$(date -u +%FT%TZ)
+if [[ ${REHEARSE_ROLLBACK:-0} == 1 ]]; then
+  [[ $GITHUB_ACTIONS == true && $GITHUB_REF == refs/heads/staging/rollback-rehearsal ]]
+  export BUILD_ENV=staging RELEASE="$BUILD_SHA"
+fi
 dc build frontend backend
 dc up -d --no-build --wait --wait-timeout 120
 dc exec -T nginx nginx -t
@@ -68,7 +72,10 @@ export GAME_URL=https://localhost LOBBY_URL=wss://127.0.0.1
 test "$(curl -4sS -o /dev/null -w '%{redirect_url}' http://localhost/)" = "$GAME_URL/"
 curl -4fsS --cacert "$NODE_EXTRA_CA_CERTS" "$GAME_URL/" -o /dev/null
 curl -fsS --cacert "$NODE_EXTRA_CA_CERTS" https://127.0.0.1/health | grep -F '"ok":true'
-PROBE_ENV=validation node deploy/probe.cjs "$GAME_URL" https://127.0.0.1 "$BUILD_SHA" "$BUILD_NUMBER"
+PROBE_ENV="$BUILD_ENV" node deploy/probe.cjs "$GAME_URL" https://127.0.0.1 "$BUILD_SHA" "$BUILD_NUMBER"
+if [[ ${REHEARSE_ROLLBACK:-0} == 1 ]]; then
+  COMPOSE_PROJECT_NAME="rumcheck-$" bash deploy/rehearse.sh
+fi
 node multiplayer-test.mjs
 dc stop backend
 curl -4fsS --cacert "$NODE_EXTRA_CA_CERTS" "$GAME_URL/" -o /dev/null
