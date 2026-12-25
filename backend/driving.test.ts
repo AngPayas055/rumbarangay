@@ -9,6 +9,7 @@ import type { Lobby, Circuit } from "../shared/lobby";
 import { models, roster } from "../game/roster";
 import { step } from "../game/physics";
 import { ground } from "../game/surface";
+import { Driver, navigation } from "../game/driver";
 import { Driving } from "./driving";
 
 const guest = (n: number) => {
@@ -211,4 +212,154 @@ test("eight kart tick cost, physics parity and elevation", () => {
     );
     assert.ok(maxRise < 0.2);
   }
+});
+
+function twoDrivers(circuit: Circuit, run = 1): Lobby {
+  return {
+    circuit,
+    run,
+    code: "ABCDEF",
+    host: "0",
+    preparing: true,
+    driving: true,
+    loaded: 2,
+    grace: 15,
+    hz: 30,
+    players: [0, 1].map((i) => ({
+      ...guest(i),
+      id: String(i),
+      online: true,
+      ready: true,
+    })),
+  };
+}
+
+test("two independent drivers complete every circuit through authoritative inputs", () => {
+  for (const [, circuit] of cases) {
+    const game = new Driving(twoDrivers(circuit));
+    assert.equal(game.track.laps, 1);
+    const path = navigation(game.track);
+    const pilots = [new Driver(0, "Hard", 15), new Driver(1, "Hard", 15)];
+    for (let seq = 1; seq <= 30 * 660 && !game.complete; seq++) {
+      for (const car of game.frame.cars) {
+        if (car.id === "1" && seq < 120) continue;
+        const input = pilots[Number(car.id)].drive(car.kart, path, []);
+        game.accept(car.id, { run: 1, seq, reset: false, input });
+      }
+      game.tick();
+    }
+    console.log(circuit, game.track.gates.length, "gates", game.race.results);
+    assert.ok(game.complete);
+    const [first, second] = game.race.results;
+    assert.ok("position" in first && "position" in second);
+    assert.equal(first.position, 1);
+    assert.equal(second.position, 2);
+    assert.ok(first.timeMs > 0 && first.timeMs < second.timeMs);
+    assert.notEqual(first.id, second.id);
+    assert.equal(first.nickname, "Driver " + first.id);
+  }
+});
+
+// Put cars just before a particular plane to exercise edge cases without
+// accepting position or checkpoint messages from a client.
+function approachGate(
+  game: Driving,
+  id: string,
+  gate: typeof game.track.finish,
+  distance = 0.1,
+  reverse = false,
+) {
+  const car = game.frame.cars.find((c) => c.id === id)!;
+  const yaw = gate.yaw + (reverse ? Math.PI : 0);
+  Object.assign(car.kart, {
+    x: gate.x - Math.sin(yaw) * distance,
+    z: gate.z - Math.cos(yaw) * distance,
+    speed: 24,
+    yaw,
+    path: yaw,
+    steer: 0,
+  });
+}
+
+test("wrong order, reverse crossings, initial line and reset cannot grant a finish", () => {
+  const game = new Driving(twoDrivers("juanico"));
+  const { gates, finish } = game.track;
+  approachGate(game, "0", finish);
+  game.tick();
+  approachGate(game, "0", gates[0], 0.1, true);
+  game.tick();
+  for (const gate of gates.slice(1)) {
+    approachGate(game, "0", gate);
+    game.tick();
+  }
+  approachGate(game, "0", finish);
+  game.tick();
+  assert.equal(game.race.results.length, 0);
+  for (const gate of gates) {
+    approachGate(game, "0", gate);
+    game.tick();
+  }
+  approachGate(game, "0", finish, 0.1, true);
+  game.tick();
+  approachGate(game, "0", finish);
+  game.accept("0", { run: 1, seq: 1, reset: true, input: idle });
+  game.tick();
+  assert.equal(game.race.results.length, 0);
+  approachGate(game, "0", finish);
+  game.tick();
+  game.remove("0");
+  game.tick();
+  assert.equal(game.race.results.length, 1);
+  assert.equal(game.complete, false);
+  game.tick(121000 + (game.frame.tick * 1000) / 30);
+  assert.ok(game.complete);
+  assert.deepEqual(game.race.results[1], {
+    id: "1",
+    nickname: "Driver 1",
+    dnf: "Time limit",
+  });
+});
+
+test("same-tick finishes are ranked by crossing time, not grid order", () => {
+  const game = new Driving(twoDrivers("marilaque"));
+  for (const gate of game.track.gates) {
+    for (const id of ["0", "1"]) approachGate(game, id, gate);
+    game.tick();
+  }
+  approachGate(game, "0", game.track.finish, 0.6);
+  approachGate(game, "1", game.track.finish, 0.12);
+  game.tick(10000);
+  assert.deepEqual(game.race.results, [
+    { id: "1", nickname: "Driver 1", position: 1, timeMs: 10005 },
+    { id: "0", nickname: "Driver 0", position: 2, timeMs: 10025 },
+  ]);
+});
+
+test("expired seats are DNF, remaining driver can finish and rematch starts clean", () => {
+  const game = new Driving(twoDrivers("highland"));
+  game.disconnect("0");
+  assert.equal(game.race.results.length, 0);
+  game.remove("0");
+  game.remove("0");
+  for (const gate of [...game.track.gates, game.track.finish]) {
+    approachGate(game, "1", gate);
+    game.tick();
+  }
+  assert.ok(game.complete);
+  assert.equal(game.race.results.length, 2);
+  assert.ok(
+    "position" in game.race.results[0] && game.race.results[0].position === 1,
+  );
+  assert.deepEqual(game.race.results[1], {
+    id: "0",
+    nickname: "Driver 0",
+    dnf: "Disconnected",
+  });
+  const next = new Driving(twoDrivers("highland", 2));
+  next.accept("1", { run: 1, seq: 10, reset: true, input: idle });
+  assert.equal(next.frame.cars[1].ack, 0);
+  assert.equal(next.frame.tick, 0);
+  assert.deepEqual(next.race.results, []);
+  next.tick(1800000);
+  assert.ok(next.complete && next.race.results.every((r) => "dnf" in r));
 });

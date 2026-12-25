@@ -66,10 +66,13 @@ export class NetworkDrive {
     this.loaded = true;
     this.send("command", { type: "loaded", run: this.lobby.run });
   }
+  private racing(id: string) {
+    return !this.lobby.race?.results.some((result) => result.id === id);
+  }
   update(s: Lobby) {
     this.lobby = s;
     for (const id of this.others.keys())
-      if (!s.players.some((p) => p.id === id && p.online))
+      if (!this.racing(id) || !s.players.some((p) => p.id === id && p.online))
         this.others.delete(id);
   }
   interrupt() {
@@ -137,7 +140,7 @@ export class NetworkDrive {
       Math.min(1, (this.cursor - a.tick) / Math.max(1, b.tick - a.tick)),
     );
     for (const end of b.cars) {
-      if (end.id === this.id) continue;
+      if (end.id === this.id || !this.racing(end.id)) continue;
       const player = this.lobby.players.find(
         (p) => p.id === end.id && p.online,
       );
