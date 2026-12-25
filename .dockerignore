@@ -22,3 +22,5 @@
 **/*.key
 **/node_modules
 **/dist
+
+!build-info.cjs

@@ -1,3 +1,4 @@
+import build from "./build-info.json";
 import { createServer } from "node:http";
 import { isIP } from "node:net";
 import { Server, matchMaker } from "@colyseus/core";
@@ -78,6 +79,10 @@ http.on("request", async (req, res) => {
   );
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS, GET");
   if (req.method === "OPTIONS") return res.end();
+  if (req.method === "GET" && req.url?.split("?")[0] === "/version") {
+    res.setHeader("Cache-Control", "no-store");
+    return reply(build);
+  }
   if (req.method === "GET" && req.url === "/health") return reply({ ok: true });
   const route = req.url
     ?.split("?")[0]

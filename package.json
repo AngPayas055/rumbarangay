@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
+    "prebuild": "node build-info.cjs",
+    "predev": "node build-info.cjs",
     "test": "tsc test.ts --skipLibCheck --esModuleInterop --resolveJsonModule --target es2020 --module commonjs --outDir .tests && node .tests/test.js",
     "dev": "next dev",
     "build": "next build",

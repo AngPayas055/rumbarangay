@@ -2,9 +2,11 @@
   "name": "rumbarangay-server",
   "private": true,
   "scripts": {
+    "prebuild": "node ../build-info.cjs",
     "dev": "npm run build && node --watch dist/backend/server.js",
     "build": "tsc",
     "start": "node dist/backend/server.js",
+    "pretypecheck": "node ../build-info.cjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint *.ts",
     "test": "npm run build && node --test dist/backend/lobby.test.js dist/backend/driving.test.js"

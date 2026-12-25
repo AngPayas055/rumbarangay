@@ -41,6 +41,9 @@ async function driver(name, mobile = false) {
   }, new URL(lobbyURL).origin);
   await p.goto(gameURL);
   if (mobile) await click(p, "Continue without fullscreen");
+  const metadata = await p.request.get(new URL("/version", gameURL).href);
+  const { version, build, sha } = await metadata.json();
+  await expect(p.getByText(`v${version} #${build} ${sha}`, { exact: true })).toBeVisible();
   await click(p, "Multiplayer");
   await p.getByLabel("Nickname").fill(name);
   return p;

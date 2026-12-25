@@ -15,3 +15,8 @@ backend/dist/
 *.pem
 deploy/certs/
 deploy/acme/
+
+build-info.json
+.release.lock
+.active-release*
+.previous-release

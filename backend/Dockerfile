@@ -7,6 +7,11 @@ COPY backend/tsconfig.json backend/*.ts ./
 COPY game ../game
 COPY shared ../shared
 COPY public/geo/juanico.json public/geo/marilaque.json public/geo/highland.json ../public/geo/
+COPY build-info.cjs package.json ../
+ARG BUILD_SHA
+ARG BUILD_NUMBER
+ARG BUILD_TIMESTAMP
+ARG BUILD_ENV
 RUN npm run build && npm prune --omit=dev --no-audit --no-fund
 
 FROM node:22-bookworm-slim

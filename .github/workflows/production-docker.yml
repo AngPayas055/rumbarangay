@@ -31,6 +31,9 @@ jobs:
           npm ci --no-audit --no-fund
           npx --no-install playwright install --with-deps chromium
 
+      - name: Exercise rollout and rollback paths
+        run: bash deploy/release-test.sh
+
       - name: Build and test the TLS stack, multiplayer and offline racing
         timeout-minutes: 25
         env:
@@ -47,3 +50,35 @@ jobs:
           path: ${{ runner.temp }}/compose-failure.log
           if-no-files-found: ignore
           retention-days: 3
+
+  deploy:
+    needs: production
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PRODUCTION_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    environment: production
+    concurrency:
+      group: rumbarangay-production
+      cancel-in-progress: false
+    timeout-minutes: 40
+    env:
+      FRONTEND_HOST: ${{ vars.FRONTEND_HOST }}
+      MULTIPLAYER_HOST: ${{ vars.MULTIPLAYER_HOST }}
+      RELEASE: ${{ github.sha }}
+      BUILD_SHA: ${{ github.sha }}
+      BUILD_NUMBER: ${{ github.run_number }}
+      BUILD_ENV: production
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build release with production lobby URL
+        run: |
+          export BUILD_TIMESTAMP=$(date -u +%FT%TZ)
+          docker compose build frontend backend
+      - name: Deploy only the current main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOST_KEYS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          TARGET: ${{ secrets.DEPLOY_TARGET }}
+        run: bash deploy/send.sh

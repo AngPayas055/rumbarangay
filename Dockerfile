@@ -11,6 +11,11 @@ COPY shared ./shared
 COPY public ./public
 ARG NEXT_PUBLIC_LOBBY_URL
 ENV NEXT_PUBLIC_LOBBY_URL=$NEXT_PUBLIC_LOBBY_URL
+COPY build-info.cjs ./
+ARG BUILD_SHA
+ARG BUILD_NUMBER
+ARG BUILD_TIMESTAMP
+ARG BUILD_ENV
 RUN node -e "if(new URL(process.env.NEXT_PUBLIC_LOBBY_URL).protocol!=='wss:')process.exit(1)" && npm run build
 
 FROM node:22-bookworm-slim

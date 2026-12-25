@@ -14,6 +14,12 @@ x-health: &health
   retries: 4
   start_period: 20s
 
+x-build: &build
+  BUILD_SHA: ${BUILD_SHA:-}
+  BUILD_NUMBER: ${BUILD_NUMBER:-}
+  BUILD_TIMESTAMP: ${BUILD_TIMESTAMP:-}
+  BUILD_ENV: ${BUILD_ENV:-local}
+
 services:
   frontend:
     <<: *service
@@ -22,6 +28,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
+        <<: *build
         NEXT_PUBLIC_LOBBY_URL: wss://${MULTIPLAYER_HOST:?Set MULTIPLAYER_HOST}
     networks: [web]
     healthcheck:
@@ -34,6 +41,7 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+      args: *build
     networks: [rooms]
     stop_grace_period: 40s
     environment:

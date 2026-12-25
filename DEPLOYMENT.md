@@ -1,5 +1,7 @@
 # Rumbarangay on one Ubuntu EC2 instance
 
+See [automatic deployment and rollback](AUTOMATION.md) before enabling CI releases or manually updating an automated host.
+
 The Git root is the directory containing `package.json`, `compose.yaml`, `game/`, `shared/` and `backend/`. On the development PC it is named `frontend`. A fresh clone has no additional frontend subdirectory. Both Docker builds use this root as context. A backend-only checkout would omit the physics and three circuit files.
 
 Use two distinct DNS names on one public IPv4 address. Examples below use `play.example.com` and `rooms.example.com`. Substitute names you control before requesting a certificate.

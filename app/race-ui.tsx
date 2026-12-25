@@ -1,3 +1,4 @@
+import build from "../build-info.json";
 import { useNetwork } from "../game/network";
 import { Garage } from "./garage";
 import { garage } from "../game/garage";
@@ -88,6 +89,15 @@ export function ModeSelection() {
   if (open) return <Garage />;
   return (
     <div className="race-panel circuitScreen">
+      {!busy && (
+        <small style={{
+          position: "fixed", right: "max(8px, env(safe-area-inset-right))",
+          bottom: "max(4px, env(safe-area-inset-bottom))", pointerEvents: "none",
+          font: "10px monospace", color: "#ffffffaa", textShadow: "0 1px 3px black",
+        }}>
+          v{build.version} #{build.build} {build.sha}
+        </small>
+      )}
       <div className="picker" inert={busy}>
         <div className="circuitTop">
           <h1>
