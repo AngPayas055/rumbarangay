@@ -1,0 +1,18 @@
+# Optional second overlay. Only use after explicit account activation approval.
+services:
+  backend:
+    networks: [rooms, data, mail]
+    env_file:
+      - .env.production.db/runtime.env
+      - .env.production.db/mail.env
+    environment:
+      ACCOUNTS_ENABLED: "1"
+  mailcheck:
+    profiles: [maintenance]
+    image: rumbarangay-backend:${RELEASE:-local}
+    env_file: .env.production.db/mail.env
+    networks: [mail]
+    restart: "no"
+    command: ["node", "dist/backend/mail-check.js"]
+networks:
+  mail: {}

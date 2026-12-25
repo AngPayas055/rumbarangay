@@ -7,13 +7,28 @@ async function migrate() {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    await client.query("SET LOCAL lock_timeout = '3s'");
     await client.query("SELECT pg_advisory_xact_lock(571181)");
+    if (process.env.NODE_ENV === "production") {
+      const {
+        rows: [role],
+      } = await client.query(
+        "SELECT current_user='rum_migrate' AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AS ok FROM pg_roles WHERE rolname=current_user",
+      );
+      if (!role?.ok) throw Error("Refusing unapproved migration role");
+    }
     await client.query(
       "CREATE TABLE IF NOT EXISTS schema_versions (name text PRIMARY KEY, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())",
     );
-    for (const file of readdirSync("migrations")
+    const files = readdirSync("migrations")
       .filter((f) => /^\d+_.*\.sql$/.test(f))
-      .sort()) {
+      .sort();
+    const { rows: applied } = await client.query(
+      "SELECT name FROM schema_versions ORDER BY name",
+    );
+    if (applied.some((row, i) => row.name !== files[i]))
+      throw Error("Migration history must be append-only");
+    for (const file of files) {
       const sql = readFileSync("migrations/" + file, "utf8").replaceAll(
         "\r\n",
         "\n",

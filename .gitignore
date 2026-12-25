@@ -24,3 +24,7 @@ build-info.json
 .env.accounts
 .race-outbox/
 *.dump
+
+.env.production.db/
+*.agekey
+*.age
