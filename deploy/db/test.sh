@@ -55,9 +55,10 @@ test "$(docker network inspect -f '{{.Internal}}' "${COMPOSE_PROJECT_NAME}_data"
 test "$(sql 'SHOW shared_buffers')" = 128MB
 echo "Private PostgreSQL 17 and resource limits verified"
 export BUILD_SHA="$GITHUB_SHA" BUILD_TIMESTAMP=$(date -u +%FT%TZ)
-BUILD_NUMBER=11 dc build frontend backend
+build_pair(){ (cd "$root" && docker compose --env-file "$sandbox/.env.production" -f compose.yaml build frontend backend); }
+BUILD_NUMBER=11 build_pair
 dc up -d --no-build --wait frontend backend nginx
-RELEASE="$GITHUB_SHA" BUILD_NUMBER=12 dc build frontend backend
+RELEASE="$GITHUB_SHA" BUILD_NUMBER=12 build_pair
 release(){ bash deploy/release.sh "$1" "$2" localhost 127.0.0.1; }
 original=$(dc ps -q backend)
 # A failed backup must abort before the first schema write.

@@ -105,3 +105,7 @@ printf '%s\n' "$RELEASE" > .active-release
 ```
 
 Keep the previous pair until recovery is verified. Monitor disk usage and remove obsolete tags selectively. Never prune the recovery images during a rollout. The temporary script transfer does not install a permanent copy of the probe.
+
+## Optional managed database
+
+Follow [PostgreSQL operations](POSTGRES.md) before installing host overlays. Keep accounts disabled. Use its stack-aware rollback commands on managed hosts.

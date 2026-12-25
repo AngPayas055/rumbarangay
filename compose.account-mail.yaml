@@ -6,7 +6,7 @@ services:
       - .env.production.db/runtime.env
       - .env.production.db/mail.env
     environment:
-      ACCOUNTS_ENABLED: "1"
+      ACCOUNTS_ENABLED: "${ACCOUNTS_ENABLED:-0}"
   mailcheck:
     profiles: [maintenance]
     image: rumbarangay-backend:${RELEASE:-local}
