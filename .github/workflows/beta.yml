@@ -1,0 +1,60 @@
+name: Build and validate beta
+on:
+  push:
+    branches: [beta-staging]
+permissions:
+  contents: read
+concurrency:
+  group: rumbarangay-beta
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Check immutable release input
+        run: |
+          [[ "$SHA" =~ ^[a-f0-9]{40}$ ]]
+          echo "BETA_TAG=$SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
+      - name: Build only beta images
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SHA"
+          test -f app/circuits.css
+          cat deploy/beta/beta.css >> app/circuits.css
+          args=(--build-arg BUILD_ENV=beta --build-arg "BUILD_SHA=$SHA"
+                --build-arg "BUILD_NUMBER=$GITHUB_RUN_NUMBER" --build-arg "BUILD_TIMESTAMP=$(date -u +%FT%TZ)")
+          docker build "${args[@]}" --build-arg NEXT_PUBLIC_LOBBY_URL=wss://beta.rumbarangay.com -t "rum-beta-web:$BETA_TAG" .
+          docker build "${args[@]}" -f backend/Dockerfile -t "rum-beta-rooms:$BETA_TAG" .
+      - name: Install browser test tools
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx --no-install playwright install --with-deps chromium
+      - name: Verify isolated stack on this disposable runner only
+        working-directory: deploy/beta
+        run: |
+          set -euo pipefail
+          bash init.sh
+          bash services.sh deploy "$BETA_TAG"
+          bash proxy-test.sh
+          bash services.sh rollback "$BETA_TAG"
+          bash services.sh stop "$BETA_TAG"
+          file="beta-$BETA_TAG.tar.gz"
+          docker save "rum-beta-web:$BETA_TAG" "rum-beta-rooms:$BETA_TAG" | gzip -1 > "$file"
+          sha256sum "$file" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: beta-${{ env.BETA_TAG }}
+          path: deploy/beta/beta-*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
