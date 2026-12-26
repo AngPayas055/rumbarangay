@@ -4,8 +4,8 @@ import { isIP } from "node:net";
 import { Server, matchMaker } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
 import { z } from "zod";
-import { codePattern } from "../shared/lobby";
-import { PrivateRoom, guest } from "./lobby";
+import { codePattern, defaultGraceSeconds } from "../shared/lobby";
+import { RaceRoom, guest, watchRooms } from "./lobby";
 import { accountRequest, identify } from "./accounts";
 import { startOutbox } from "./history";
 
@@ -25,7 +25,7 @@ const grace = z.coerce
   .int()
   .min(1)
   .max(120)
-  .parse(process.env.GRACE_SECONDS ?? 15);
+  .parse(process.env.GRACE_SECONDS ?? defaultGraceSeconds);
 const production = process.env.NODE_ENV === "production";
 const origins = z
   .string()
@@ -55,7 +55,8 @@ const transport = new WebSocketTransport({
   pingMaxRetries: 2,
 });
 const server = new Server({ transport, greet: false });
-server.define("private", PrivateRoom);
+server.define("private", RaceRoom);
+server.define("public", RaceRoom);
 const attempts = new Map<string, number>();
 setInterval(() => attempts.clear(), 60000).unref();
 
@@ -84,6 +85,23 @@ http.on("request", async (req, res) => {
     return reply(build);
   }
   if (req.method === "GET" && req.url === "/health") return reply({ ok: true });
+  if (req.method === "GET" && req.url === "/rooms") {
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-store",
+    });
+    const write = (chunk: string) => {
+      if (res.writableNeedDrain) res.destroy();
+      else res.write(chunk);
+    };
+    const heartbeat = setInterval(() => write(": keepalive\n\n"), 25000);
+    const unsubscribe = watchRooms((data) => write("data: " + data + "\n\n"));
+    res.on("close", () => {
+      clearInterval(heartbeat);
+      unsubscribe();
+    });
+    return;
+  }
   // Only enable on a private network where Nginx overwrites X-Real-IP.
   const forwarded = req.headers["x-real-ip"];
   const ip =
@@ -122,7 +140,7 @@ http.on("request", async (req, res) => {
       const seat = await matchMaker.reconnect(id, token);
       const room = matchMaker.getLocalRoomById(id);
       if (
-        !(room instanceof PrivateRoom) ||
+        !(room instanceof RaceRoom) ||
         !(await room.permitsReturn(seat.sessionId, async () =>
           origin ? identify(req) : undefined,
         ))
@@ -147,10 +165,14 @@ http.on("request", async (req, res) => {
       ? { nickname: "@" + identity!.username, kart: member.data.kart }
       : result.data!;
     const options = { player, identity, grace, hz };
-    if (method === "create" && id === "private")
-      return reply(await matchMaker.create("private", options));
-    if (method === "joinById")
+    if (method === "create" && (id === "private" || id === "public"))
+      return reply(await matchMaker.create(id, options));
+    if (method === "joinById") {
+      const room = matchMaker.getLocalRoomById(id);
+      if (!(room instanceof RaceRoom)) return fail("Room unavailable");
+      if (!room.canJoin()) return fail("Room full or preparing");
       return reply(await matchMaker.joinById(id, options));
+    }
     return fail("Invalid request");
   } catch (e) {
     return fail(

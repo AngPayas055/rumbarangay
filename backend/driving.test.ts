@@ -85,6 +85,17 @@ test(
       await waitFor(() =>
         rooms.every((_, i) => frames[i]?.cars.length === count),
       );
+      assert.ok(frames.every((f) => f.countdown && !f.tick));
+      host.send("input", {
+        run,
+        seq: 999,
+        input: { gas: true, brake: false, turn: 1, nitro: true, drift: true },
+        reset: true,
+      });
+      await waitFor(() => frames.every((f) => f.tick > 0));
+      assert.ok(
+        frames.every((f) => f.cars.every((c) => !c.ack && !c.kart.speed)),
+      );
       assert.equal(
         new Set(frames[0].cars.map((c) => [c.kart.x, c.kart.z].join())).size,
         count,

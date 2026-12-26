@@ -91,7 +91,10 @@ if (process.argv[2] === "local-server") {
     await expect(a.getByText("Finished", { exact: true })).toBeVisible({
       timeout: 40000,
     });
-    await expect(b.locator(".netStatus")).toContainText("left");
+    await expect(a.locator(".feed")).toContainText("Ben");
+    await click(a, "Minimize");
+    await expect(a.locator(".onlineResults")).toBeHidden();
+    await click(a, "Show standings");
     for (const page of [a, b]) {
       await expect(page.getByText("Race results", { exact: true })).toBeVisible(
         { timeout: 15000 },

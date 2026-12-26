@@ -1,5 +1,6 @@
 ﻿"use client";
 import { useEffect, useRef, useState } from "react";
+import { controls } from "../game/controls";
 import { Multiplayer } from "./multiplayer";
 import { useNetwork, closeOnline } from "../game/network";
 import { useRace } from "../game/session";
@@ -7,10 +8,13 @@ import { ModeSelection, RaceHUD, Results } from "./race-ui";
 import { cfg } from "../game/config";
 import { useHud } from "../game/input";
 import { Mobile } from "./mobile";
+import { Lights } from "./race-ui";
 import { Menu, Toolbar } from "./menu";
 import { preferences } from "../game/preferences";
 import { Minimap, type MarkerUpdate } from "./minimap";
 export default function Game() {
+  const [settings, show] = useState(false);
+  const keys = controls((s) => s.value.keys);
   const online = useNetwork((s) => s.open);
   const drive = useNetwork((s) => s.drive);
   const marker = useRef<MarkerUpdate>(null);
@@ -132,15 +136,28 @@ export default function Game() {
       ) : recovering ? (
         <div className="rotate">Restoring graphics...</div>
       ) : recommend ? null : phase === "selection" ? (
-        online ? null : (
-          <ModeSelection />
+        online ? null : settings ? (
+          <Menu main close={() => show(false)} />
+        ) : (
+          <ModeSelection settings={() => show(true)} />
         )
       ) : phase === "finished" ? (
         <Results />
-      ) : paused ? (
+      ) : drive?.finished ? null : paused ? (
         <Menu />
       ) : (
         <div className={trial ? "hud trial" : "hud"}>
+          {drive?.latest && (
+            <Lights
+              value={
+                drive.latest.countdown
+                  ? Math.ceil(drive.latest.countdown / 1000)
+                  : drive.latest.tick < drive.lobby.hz * 0.85
+                    ? "GO!"
+                    : ""
+              }
+            />
+          )}
           {trial && <RaceHUD />}
           {showMap && ready && (
             <Minimap
@@ -210,8 +227,12 @@ export default function Game() {
           </section>
           {!touch && (
             <footer>
-              WASD　 DRIVE　　 SPACE　 DRIFT　　 SHIFT　 NITRO　　 R　 RESET　　
-              C　 CAMERA　　 F　 STATS
+              {keys
+                .slice(0, 4)
+                .map((k) => k.replace("Key", ""))
+                .join(" ")}{" "}
+              DRIVE · {keys[4]} DRIFT · {keys[5]} NITRO · {keys[6]} RESET ·{" "}
+              {keys[7]} CAMERA · {keys[8]} STATS
             </footer>
           )}
           {touch && <Mobile />}

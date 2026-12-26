@@ -153,9 +153,21 @@ export class Driving {
     const left = this.deadline - startMs - 1000 / this.lobby.hz;
     if (left <= 0) {
       for (const id of this.remaining.keys()) this.retire(id, "Time limit");
+      f.cars = [];
     } else if (this.places || left <= 120000) {
       this.race.secondsLeft = Math.ceil(left / 1000);
     }
+    const distance = (car: (typeof f.cars)[number]) => {
+      const e = this.remaining.get(car.id)!;
+      car.progress = this.track.progress(car.kart, e.laps, e.next);
+      return (
+        e.laps * this.track.length + this.track.validated(car.kart, e.next)
+      );
+    };
+    f.cars
+      .map((car) => ({ car, d: distance(car) }))
+      .sort((a, b) => b.d - a.d)
+      .forEach(({ car }, i) => (car.position = this.places + i + 1));
     f.tick++;
     return f;
   }

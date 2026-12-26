@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { Client, Room } from "colyseus.js";
-import { codePattern, type Lobby } from "../shared/lobby";
+import { codePattern, type Lobby, type PublicRoom } from "../shared/lobby";
 import { roster } from "../game/roster";
 const guest = {
   nickname: " <Ana> ",
@@ -17,6 +17,100 @@ async function until(check: () => boolean) {
   }
   assert.fail("Timed out waiting for lobby");
 }
+test(
+  "public directory, concurrent reservations and race locks",
+  { timeout: 20000 },
+  async (t) => {
+    const server = spawn(process.execPath, ["dist/backend/server.js"], {
+      env: {
+        ...process.env,
+        PORT: "2597",
+        BIND_ADDRESS: "127.0.0.1",
+        ACCOUNTS_ENABLED: "0",
+      },
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    t.after(() => server.kill());
+    await once(server.stdout, "data");
+    const client = new Client("ws://127.0.0.1:2597");
+    const feed = await fetch("http://127.0.0.1:2597/rooms");
+    const reader = feed.body!.pipeThrough(new TextDecoderStream()).getReader();
+    t.after(() => reader.cancel());
+    let buffer = "";
+    async function next(): Promise<PublicRoom[]> {
+      while (!buffer.includes("\n\n")) {
+        const chunk = await reader.read();
+        assert.ok(!chunk.done);
+        buffer += chunk.value;
+      }
+      const end = buffer.indexOf("\n\n");
+      const event = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      return JSON.parse(event.slice("data: ".length));
+    }
+    let state: Lobby | undefined;
+    function listen(room: Room) {
+      room.onMessage("lobby", (s: Lobby) => {
+        if (s.isPublic && s.host === room.sessionId) state = s;
+      });
+      room.onMessage("frame", () => {});
+      return room;
+    }
+    const hidden = listen(await client.create("private", guest));
+    assert.deepEqual(await next(), []);
+    const host = listen(await client.create("public", guest));
+    const code = host.roomId;
+    assert.deepEqual(await next(), [
+      {
+        code,
+        host: "Ana",
+        circuit: "juanico",
+        players: 1,
+        capacity: 8,
+        status: "Open",
+      },
+    ]);
+    host.send("command", { type: "circuit", circuit: "highland" });
+    assert.equal((await next())[0].circuit, "highland");
+    const join = async () =>
+      listen(await client.joinById(code, { ...guest, nickname: "Ben" }));
+    const drivers = [host];
+    for (let n = 2; n <= 7; n++) {
+      drivers.push(await join());
+      assert.equal((await next())[0].players, n);
+    }
+    const attempts = await Promise.allSettled([join(), join(), join()]);
+    const joined = attempts.filter((r) => r.status === "fulfilled");
+    assert.equal(joined.length, 1);
+    drivers.push(joined[0].value);
+    const [full] = await next();
+    assert.equal(full.players, 8);
+    assert.equal(full.status, "Full");
+    await assert.rejects(join(), /full or preparing/);
+    while (drivers.length > 2) {
+      await drivers.pop()!.leave();
+      assert.equal((await next())[0].status, "Open");
+    }
+    for (const driver of drivers)
+      driver.send("command", { type: "ready", ready: true });
+    await until(
+      () => state?.players.length === 2 && state.players.every((p) => p.ready),
+    );
+    host.send("command", { type: "prepare" });
+    assert.equal((await next())[0].status, "Preparing");
+    await assert.rejects(join(), /full or preparing/);
+    for (const driver of drivers)
+      driver.send("command", { type: "loaded", run: 1 });
+    assert.equal((await next())[0].status, "Racing");
+    await assert.rejects(join(), /full or preparing/);
+    await host.leave();
+    assert.equal((await next())[0].host, "Ben");
+    await drivers[1].leave();
+    assert.deepEqual(await next(), []);
+    await hidden.leave();
+  },
+);
+
 test("private room lifecycle and authority", { timeout: 20000 }, async (t) => {
   const server = spawn(process.execPath, ["dist/backend/server.js"], {
     env: { ...process.env, PORT: "2598", GRACE_SECONDS: "1" },

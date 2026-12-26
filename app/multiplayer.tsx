@@ -5,14 +5,18 @@ import { NetworkDrive, useNetwork } from "../game/network";
 import { circuits, loadTrack } from "../game/catalog";
 import { time } from "../game/race";
 import { choose } from "../game/session";
-import { useHud } from "../game/input";
+import { preferences } from "../game/preferences";
+import { clearInput, useHud } from "../game/input";
 import { Garage } from "./garage";
-import { garage, paintFor } from "../game/garage";
+import { models } from "../game/roster";
+import { garage, paintFor, saveGarage } from "../game/garage";
 import {
   canPrepare,
   codePattern,
+  defaultGraceSeconds,
   tracks,
   type Lobby,
+  type PublicRoom,
   type Command,
   type Circuit,
 } from "../shared/lobby";
@@ -22,8 +26,66 @@ function kart() {
   const model = garage.getState().selected;
   return { model, paint: paintFor(model) };
 }
-type Session = { room?: Room; active: boolean; grace: number };
+type Session = {
+  room?: Room;
+  active: boolean;
+  grace: number;
+  retry?: () => void;
+  cancelRetry?: () => void;
+};
+function RoomBrowser({ join }: { join: (code: string) => void }) {
+  const [rooms, setRooms] = useState<PublicRoom[]>();
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    const stream = new EventSource(
+      lobbyEndpoint().replace(/^ws/, "http") + "/rooms",
+    );
+    stream.onmessage = (event) => {
+      setRooms(JSON.parse(event.data));
+      setOffline(false);
+    };
+    stream.onerror = () => setOffline(true);
+    return () => stream.close();
+  }, []);
+  return (
+    <div className="roomBrowser" aria-label="Public rooms" role="region">
+      <div className="lobbyBar">
+        <h2>Public rooms</h2>
+        <small>{offline ? "Offline" : rooms ? "Live" : "Connecting"}</small>
+      </div>
+      {offline ? (
+        <p>Room list unavailable. Retrying…</p>
+      ) : rooms?.length === 0 ? (
+        <p>No public rooms yet. Create a public room to host the first race.</p>
+      ) : (
+        <ul>
+          {rooms?.map((room) => (
+            <li key={room.code}>
+              <div>
+                <strong>{room.host}</strong>
+                <span>{tracks[room.circuit]}</span>
+                <span>
+                  {room.players}/{room.capacity} drivers · {room.status}
+                </span>
+              </div>
+              <button
+                className="go"
+                disabled={room.status !== "Open"}
+                aria-label={`Join ${room.host}'s room`}
+                onClick={() => join(room.code)}
+              >
+                Join
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 export function Multiplayer({ close }: { close: () => void }) {
+  const [visibility, setVisibility] = useState<"private" | "public">("private");
+  const particles = preferences((s) => s.particles);
   const player = useAccount((s) => s.profile);
   const [asGuest, setAsGuest] = useState(false);
   const signed = player && !asGuest;
@@ -35,12 +97,15 @@ export function Multiplayer({ close }: { close: () => void }) {
   const [id, setId] = useState("");
   const drive = useNetwork((s) => s.drive);
   const [ping, setPing] = useState<number>();
+  const [retrying, setRetrying] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(0);
   const session = useRef<Session | undefined>(undefined);
   const open = garage((s) => s.open);
   function leave() {
     const current = session.current;
     if (current) {
       current.active = false;
+      current.cancelRetry?.();
       void current.room?.leave();
       session.current = undefined;
     }
@@ -65,8 +130,9 @@ export function Multiplayer({ close }: { close: () => void }) {
     choose(null);
   }
   const [dismissed, setDismissed] = useState<number>();
+  const [folded, fold] = useState(false);
   const classified = state?.race?.results.some((result) => result.id === id);
-  const run = state?.preparing && !classified ? state.run : undefined;
+  const run = state?.preparing ? state.run : undefined;
   const circuit = state?.circuit;
   const latest = useRef<Lobby | undefined>(undefined);
   useEffect(() => {
@@ -87,6 +153,8 @@ export function Multiplayer({ close }: { close: () => void }) {
           session.current?.room?.send(channel, value),
         );
         useNetwork.setState({ drive: game });
+        game.previousBest = useAccount.getState().profile?.best[circuit];
+        fold(false);
         choose("practice", track);
       })
       .catch(() => {
@@ -94,12 +162,12 @@ export function Multiplayer({ close }: { close: () => void }) {
       });
     return () => controller.abort();
   }, [run, circuit, id]);
-  async function connect(join: boolean) {
+  async function connect(roomCode?: string) {
     if (session.current) return;
     if (!signed && !name.trim()) return setNote("Enter a nickname.");
-    if (join && !codePattern.test(code))
+    if (roomCode !== undefined && !codePattern.test(roomCode))
       return setNote("Check the six-character room code.");
-    const current: Session = { active: true, grace: 15 };
+    const current: Session = { active: true, grace: defaultGraceSeconds };
     session.current = current;
     setDismissed(undefined);
     setStatus("Connecting");
@@ -143,38 +211,93 @@ export function Multiplayer({ close }: { close: () => void }) {
           if (!current.active) return;
           current.grace = s.grace;
           latest.current = s;
-          if (
-            !s.preparing ||
-            s.race?.results.some((result) => result.id === room.sessionId)
-          )
+          const live = useNetwork.getState().drive;
+          const done = s.race?.results.some(
+            (result) => result.id === room.sessionId,
+          );
+          if ((!s.preparing && !done) || (live && live.lobby.run !== s.run))
             stopDrive();
-          else useNetwork.getState().drive?.update(s);
+          else if (live) {
+            if (done && !live.finished) {
+              const result = s.race?.results.find(
+                (r) => r.id === room.sessionId,
+              );
+              const profile = useAccount.getState().profile;
+              if (
+                profile &&
+                result &&
+                result.nickname === "@" + profile.username &&
+                "timeMs" in result &&
+                live.course.laps === 1 &&
+                result.timeMs < (live.previousBest ?? Infinity)
+              )
+                useAccount.setState({
+                  profile: {
+                    ...profile,
+                    best: { ...profile.best, [s.circuit]: result.timeMs },
+                  },
+                });
+              clearInput();
+              useHud.setState({ playing: false, paused: false });
+            }
+            live.update(s);
+          }
           setState(s);
         });
-        room.onLeave(async () => {
-          if (!current.active) return;
+        room.onLeave(() => {
+          if (!current.active || current.room !== room) return;
           current.room = undefined;
+          clearInput();
           useNetwork.getState().drive?.interrupt();
           setPing(undefined);
           setStatus("Reconnecting");
-          const expired = () =>
-            fail("Connection lost. Join again with the room code.");
-          const timeout = setTimeout(expired, current.grace * 1000);
+          setCode(room.roomId);
+          setRetrying(false);
           const until = Date.now() + current.grace * 1000;
-          while (current.active && Date.now() < until) {
-            await new Promise((resolve) => setTimeout(resolve, 600));
-            if (!current.active) return;
-            try {
-              const next = await client.reconnect(room.reconnectionToken);
-              clearTimeout(timeout);
-              attach(next);
+          setSecondsLeft(current.grace);
+          const countdown = setInterval(() => {
+            setSecondsLeft(Math.max(0, Math.ceil((until - Date.now()) / 1000)));
+          }, 250);
+          const timeout = setTimeout(() => {
+            fail(
+              "Reconnect window expired. Join the room again when the lobby is open.",
+            );
+          }, current.grace * 1000);
+          let pending = false;
+          let timer = setTimeout(retry, 600);
+          window.addEventListener("online", retry);
+          current.cancelRetry = () => {
+            window.removeEventListener("online", retry);
+            clearInterval(countdown);
+            clearTimeout(timeout);
+            clearTimeout(timer);
+            current.retry = current.cancelRetry = undefined;
+          };
+          current.retry = retry;
+          async function retry() {
+            if (
+              !current.active ||
+              pending ||
+              current.retry !== retry ||
+              Date.now() >= until
+            )
               return;
+            clearTimeout(timer);
+            pending = true;
+            setRetrying(true);
+            let next: Room;
+            try {
+              next = await client.reconnect(room.reconnectionToken);
             } catch {
-              /* retry until grace expires */
+              if (!current.active) return;
+              pending = false;
+              setRetrying(false);
+              timer = setTimeout(retry, 2000);
+              return;
             }
+            current.cancelRetry?.();
+            attach(next);
           }
-          clearTimeout(timeout);
-          expired();
         });
         send({ type: "sync" });
         if (!latest.current?.preparing) send({ type: "kart", kart: kart() });
@@ -183,9 +306,9 @@ export function Multiplayer({ close }: { close: () => void }) {
         ? { account: true, kart: kart() }
         : { nickname: name, kart: kart() };
       attach(
-        await (join
-          ? client.joinById(code, guest)
-          : client.create("private", guest)),
+        await (roomCode
+          ? client.joinById(roomCode, guest)
+          : client.create(visibility, guest)),
       );
     } catch (e) {
       const message = e instanceof Error ? e.message : "";
@@ -193,7 +316,7 @@ export function Multiplayer({ close }: { close: () => void }) {
         message === "Sign in again"
           ? "Session expired. Sign in again or join as a guest."
           : message === "Room full or preparing"
-            ? "Room is full or preparing a race."
+            ? "Room is full or currently unavailable."
             : message === "Room unavailable"
               ? "Room not found. Check the code."
               : message === "Invalid guest"
@@ -209,75 +332,146 @@ export function Multiplayer({ close }: { close: () => void }) {
 
   const me = state?.players.find((p) => p.id === id);
   const host = state?.host === id;
+  if (status === "Reconnecting")
+    return (
+      <div className="netStatus reconnectPanel">
+        <span role="status">Reconnecting to {code}…</span>
+        <span role="timer">{secondsLeft}s left to reconnect</span>
+        <button disabled={retrying} onClick={() => session.current?.retry?.()}>
+          Reconnect
+        </button>
+        <button
+          onClick={() => {
+            stopDrive();
+            leave();
+            close();
+          }}
+        >
+          Leave room
+        </button>
+      </div>
+    );
   if (state?.race && classified && dismissed !== state.run) {
     const { results, secondsLeft, circuit } = state.race;
+    const mine = results.find((r) => r.id === id)!;
+    const best = signed ? drive?.previousBest : undefined;
     const waiting = state.players.filter(
       (p) => state.driving && !results.some((r) => r.id === p.id),
     );
     return (
-      <div className="race-panel">
+      <div className="race-panel broadcast">
+        {"position" in mine && (
+          <>
+            <div className="finish-banner">
+              <span>FINISH</span>P{mine.position} / {time(mine.timeMs)}
+            </div>
+            {mine.position === 1 && particles && (
+              <div className="podium-sparks">
+                {Array.from({ length: 20 }, (_, i) => (
+                  <i
+                    key={i}
+                    style={{
+                      left: ((37 * i) % 100) + "%",
+                      animationDelay: i * 0.03 + "s",
+                      animationDuration: "1.5s",
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          </>
+        )}
+        {drive && <LiveFeed drive={drive} />}
         <section className="online" aria-label="Multiplayer standings">
-          <div className="lobbyBar">
-            <small>{tracks[circuit]}</small>
-            <strong>{status}</strong>
-          </div>
-          <h1>{state.driving ? "Finished" : "Race results"}</h1>
-          <table className="onlineResults">
-            <thead>
-              <tr>
-                <th>Place</th>
-                <th>Driver</th>
-                <th>Total time</th>
-              </tr>
-            </thead>
-            <tbody>
-              {results.map((result) => (
-                <tr key={result.id} aria-current={result.id === id}>
-                  <td>{"dnf" in result ? "DNF" : result.position}</td>
-                  <td>
-                    {result.nickname}
-                    {result.id === id ? " (you)" : ""}
-                  </td>
-                  <td>{"dnf" in result ? result.dnf : time(result.timeMs)}</td>
-                </tr>
-              ))}
-              {waiting.map((p) => (
-                <tr key={p.id}>
-                  <td>-</td>
-                  <td>{p.nickname}</td>
-                  <td>{p.online ? "Racing" : "Reconnecting"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {state.driving ? (
-            <p>Waiting for other drivers / {secondsLeft}s left</p>
-          ) : (
-            <div className="gridActions">
+          <button onClick={() => fold(!folded)}>
+            {folded ? "Show standings" : "Minimize"}
+          </button>
+          {!folded && (
+            <>
+              <div className="lobbyBar">
+                <small>{tracks[circuit]}</small>
+                <strong>{status}</strong>
+              </div>
+              <h1>{state.driving ? "Finished" : "Race results"}</h1>
+              {"position" in mine && (
+                <strong>
+                  P{mine.position} · {time(mine.timeMs)}{" "}
+                  {signed &&
+                  drive?.course.laps === 1 &&
+                  (!best || mine.timeMs < best)
+                    ? " · Personal best"
+                    : best
+                      ? " · Best lap " + time(best)
+                      : ""}
+                </strong>
+              )}
+              <table className="onlineResults">
+                <thead>
+                  <tr>
+                    <th>Place</th>
+                    <th>Driver</th>
+                    <th>Total time</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {results.map((result) => (
+                    <tr key={result.id} aria-current={result.id === id}>
+                      <td>{"dnf" in result ? "DNF" : result.position}</td>
+                      <td>
+                        {result.nickname}
+                        {result.id === id ? " (you)" : ""}
+                      </td>
+                      <td>
+                        {"dnf" in result ? result.dnf : time(result.timeMs)}
+                      </td>
+                    </tr>
+                  ))}
+                  {waiting.map((p) => (
+                    <tr key={p.id}>
+                      <td>-</td>
+                      <td>{p.nickname}</td>
+                      <td>{p.online ? "Racing" : "Reconnecting"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {state.driving ? (
+                <p>Waiting for other drivers / {secondsLeft}s left</p>
+              ) : (
+                <div className="gridActions">
+                  <button
+                    className="go"
+                    disabled={status !== "Connected"}
+                    onClick={() => {
+                      send({ type: "ready", ready: true });
+                      stopDrive();
+                      setDismissed(state.run);
+                    }}
+                  >
+                    Ready for rematch
+                  </button>
+                  <button
+                    onClick={() => {
+                      stopDrive();
+                      setDismissed(state.run);
+                    }}
+                  >
+                    Back to lobby
+                  </button>
+                </div>
+              )}
               <button
-                className="go"
-                disabled={status !== "Connected"}
+                className="exit"
                 onClick={() => {
-                  send({ type: "ready", ready: true });
-                  setDismissed(state.run);
+                  stopDrive();
+                  leave();
+                  close();
                 }}
               >
-                Ready for rematch
+                Leave Room / Main Menu
               </button>
-              <button onClick={() => setDismissed(state.run)}>
-                Back to lobby
-              </button>
-            </div>
+            </>
           )}
-          <button
-            className="exit"
-            onClick={() => {
-              leave();
-              close();
-            }}
-          >
-            Leave Room / Main Menu
-          </button>
         </section>
       </div>
     );
@@ -301,10 +495,20 @@ export function Multiplayer({ close }: { close: () => void }) {
   if (open) return <Garage lobby />;
   return (
     <div className="race-panel circuitScreen">
-      <div className="online" role="region" aria-label="Multiplayer">
+      <div
+        className={state ? "online" : "online roomPicker"}
+        role="region"
+        aria-label="Multiplayer"
+      >
         <div className="lobbyBar">
-          <small>Private rooms</small>
-          <strong role="status">{status}</strong>
+          <small>
+            {state
+              ? state.isPublic
+                ? "Public room"
+                : "Private room"
+              : "Online racing"}
+          </small>
+          {status !== "Disconnected" && <strong role="status">{status}</strong>}
         </div>
         <h1>Multiplayer</h1>
         {state ? (
@@ -327,25 +531,44 @@ export function Multiplayer({ close }: { close: () => void }) {
               </button>
             </div>
             <fieldset disabled={status !== "Connected"}>
-              <label>
-                Circuit
-                <select
-                  disabled={!host || state.preparing}
-                  value={state.circuit}
-                  onChange={(e) =>
-                    send({
-                      type: "circuit",
-                      circuit: e.target.value as Circuit,
-                    })
-                  }
-                >
-                  {Object.entries(tracks).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="lobbySetup">
+                <label>
+                  Circuit
+                  <select
+                    disabled={!host || state.preparing}
+                    value={state.circuit}
+                    onChange={(e) =>
+                      send({
+                        type: "circuit",
+                        circuit: e.target.value as Circuit,
+                      })
+                    }
+                  >
+                    {Object.entries(tracks).map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Choose kart
+                  <select
+                    disabled={state.preparing || !me}
+                    value={me?.kart.model ?? kart().model}
+                    onChange={(e) => {
+                      const model = models.find((m) => m === e.target.value);
+                      if (!model) return;
+                      saveGarage(model);
+                      send({ type: "kart", kart: kart() });
+                    }}
+                  >
+                    {models.map((m) => (
+                      <option key={m}>{m}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
               <small>Drivers / {state.players.length} of 8</small>
               {state.players.map((p) => (
                 <div className="driverRow" key={p.id}>
@@ -364,7 +587,9 @@ export function Multiplayer({ close }: { close: () => void }) {
                       />
                     ))}
                   </span>
-                  <span>
+                  <span
+                    className={p.ready && p.online ? "driverReady" : undefined}
+                  >
                     {!p.online ? "Reconnecting" : p.ready ? "Ready" : "Waiting"}
                   </span>
                 </div>
@@ -394,6 +619,9 @@ export function Multiplayer({ close }: { close: () => void }) {
                     Garage
                   </button>
                   <button
+                    className="readyToggle"
+                    aria-label={me?.ready ? "Unready" : "Ready"}
+                    aria-pressed={!!me?.ready}
                     onClick={() => send({ type: "ready", ready: !me?.ready })}
                   >
                     {me?.ready ? "Unready" : "Ready"}
@@ -412,44 +640,66 @@ export function Multiplayer({ close }: { close: () => void }) {
             </fieldset>
           </>
         ) : (
-          <fieldset disabled={status !== "Disconnected"}>
-            {player && (
-              <button onClick={() => setAsGuest(!asGuest)}>
-                {signed
-                  ? "Racing as @" + player.username + " / Switch to guest"
-                  : "Use @" + player.username}
+          <fieldset
+            className="roomOptions"
+            disabled={status !== "Disconnected"}
+          >
+            <div className="roomSetup">
+              {player && (
+                <button onClick={() => setAsGuest(!asGuest)}>
+                  {signed
+                    ? "Racing as @" + player.username + " / Switch to guest"
+                    : "Use @" + player.username}
+                </button>
+              )}
+              {!signed && (
+                <label>
+                  Nickname
+                  <input
+                    maxLength={20}
+                    placeholder="Driver name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </label>
+              )}
+              <div
+                className="visibilityChoice"
+                role="group"
+                aria-label="Room visibility"
+              >
+                {(["private", "public"] as const).map((kind) => (
+                  <button
+                    key={kind}
+                    aria-pressed={visibility === kind}
+                    onClick={() => setVisibility(kind)}
+                  >
+                    {kind === "private" ? "Private" : "Public"}
+                  </button>
+                ))}
+              </div>
+              <button className="go" onClick={() => connect()}>
+                Create Room
               </button>
-            )}
-            {!signed && (
-              <label>
-                Nickname
+              <div className="joinWithCode">
                 <input
-                  maxLength={20}
-                  placeholder="Driver name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  aria-label="Room code"
+                  maxLength={6}
+                  placeholder="Room code"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.trim().toUpperCase())}
                 />
-              </label>
-            )}
-            <button className="go" onClick={() => connect(false)}>
-              Create Room
-            </button>
-            <label>
-              Room code
-              <input
-                maxLength={6}
-                placeholder="Enter six characters"
-                value={code}
-                onChange={(e) => setCode(e.target.value.trim().toUpperCase())}
-              />
-            </label>
-            <button onClick={() => connect(true)}>Join Room</button>
+                <button onClick={() => connect(code)}>Join Room</button>
+              </div>
+            </div>
+            <RoomBrowser join={connect} />
           </fieldset>
         )}
         {note && <p role="alert">{note}</p>}
         <button
           className="exit"
           onClick={() => {
+            stopDrive();
             leave();
             close();
           }}
@@ -458,5 +708,53 @@ export function Multiplayer({ close }: { close: () => void }) {
         </button>
       </div>
     </div>
+  );
+}
+
+function LiveFeed({ drive }: { drive: NetworkDrive }) {
+  const [, refresh] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => refresh((n) => n + 1), 150);
+    return () => clearInterval(timer);
+  }, []);
+  const target = drive.target;
+  const car = drive.latest?.cars.find((c) => c.id === target?.player.id);
+  return target && car ? (
+    <Feed
+      name={target.player.nickname}
+      speed={car.kart.speed}
+      position={car.position}
+      progress={car.progress}
+      cycle={(d) => drive.cycle(d)}
+    />
+  ) : null;
+}
+export function Feed({
+  name,
+  speed,
+  position,
+  progress,
+  cycle,
+}: {
+  name: string;
+  speed: number;
+  position?: number;
+  progress?: number;
+  cycle: (n: number) => void;
+}) {
+  return (
+    <aside className="feed" key={name}>
+      <button aria-label="Previous racer" onClick={() => cycle(-1)}>
+        &#8249;
+      </button>
+      <div>
+        WATCHING · {name}
+        <br />P{position} · {Math.round(Math.abs(speed) * 3.6)} km/h ·{" "}
+        {progress}%
+      </div>
+      <button aria-label="Next racer" onClick={() => cycle(1)}>
+        &#8250;
+      </button>
+    </aside>
   );
 }

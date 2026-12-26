@@ -66,6 +66,26 @@ export class NetworkDrive {
     this.loaded = true;
     this.send("command", { type: "loaded", run: this.lobby.run });
   }
+  get finished() {
+    return !this.racing(this.id);
+  }
+  get latest() {
+    return this.frames[this.frames.length - 1];
+  }
+  previousBest?: number;
+  private watching = "";
+  get target() {
+    if (!this.finished) return;
+    if (!this.others.has(this.watching))
+      this.watching = this.others.keys().next().value ?? "";
+    return this.others.get(this.watching);
+  }
+  cycle(direction: number) {
+    const ids = [...this.others.keys()];
+    if (ids.length)
+      this.watching =
+        ids[(ids.indexOf(this.watching) + direction + ids.length) % ids.length];
+  }
   private racing(id: string) {
     return !this.lobby.race?.results.some((result) => result.id === id);
   }
@@ -87,7 +107,6 @@ export class NetworkDrive {
   receive(frame: Frame) {
     if (frame.run !== this.lobby.run || !this.connected) return;
     const me = frame.cars.find((c) => c.id === this.id);
-    if (!me) return;
     const now = performance.now();
     const restart = !this.active || now - this.lastFrame > 500;
     this.lastFrame = now;
@@ -100,6 +119,7 @@ export class NetworkDrive {
     }
     this.frames.push(frame);
     if (this.frames.length > 32) this.frames.shift();
+    if (!me || this.finished) return;
     this.pending = this.pending.filter((m) => m.seq > me.ack);
     const next = { ...me.kart };
     for (const message of this.pending)
@@ -170,6 +190,7 @@ export class NetworkDrive {
       this.send("ping", now);
     }
     this.interpolate(dt);
+    if (this.finished || this.latest?.countdown) return;
     this.reset ||= reset;
     this.fraction += dt;
     while (this.fraction >= cfg.dt) {

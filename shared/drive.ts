@@ -18,11 +18,18 @@ export type Control = {
 export type Vehicle = {
   id: string;
   kart: Kart;
+  progress?: number;
+  position?: number;
   ack: number;
   input: Input;
   revision: number;
 };
-export type Frame = { run: number; tick: number; cars: Vehicle[] };
+export type Frame = {
+  run: number;
+  tick: number;
+  countdown?: number;
+  cars: Vehicle[];
+};
 export function gridCar(p: Player, index: number, course: Track): Vehicle {
   const { x, z, yaw } = course.grid,
     side = index % 2 ? 3 : -3,

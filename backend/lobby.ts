@@ -1,3 +1,4 @@
+import { rules } from "../game/gates";
 import { validSeats, type Identity } from "./accounts";
 import { startRecording } from "./history";
 import { Driving, controls } from "./driving";
@@ -9,6 +10,7 @@ import {
   alphabet,
   canPrepare,
   type Lobby,
+  type PublicRoom,
   type Guest,
   type Command,
 } from "../shared/lobby";
@@ -69,7 +71,21 @@ function allocate() {
   active.add(code);
   return code;
 }
-export class PrivateRoom extends Room {
+// Only publish display fields. Account identities and private codes stay in the room.
+const listings = new Map<string, PublicRoom>();
+const subscribers = new Set<(data: string) => void>();
+function notifyBrowser() {
+  if (!subscribers.size) return;
+  const data = JSON.stringify([...listings.values()]);
+  for (const send of subscribers) send(data);
+}
+export function watchRooms(send: (data: string) => void) {
+  send(JSON.stringify([...listings.values()]));
+  subscribers.add(send);
+  return () => subscribers.delete(send);
+}
+
+export class RaceRoom extends Room {
   maxClients = 8;
   private lobby!: Lobby;
   private limits = new WeakMap<Client, { until: number; count: number }>();
@@ -80,8 +96,10 @@ export class PrivateRoom extends Room {
   private traffic = new WeakMap<Client, { until: number; count: number }>();
   onCreate({ grace, hz }: { grace: number; hz: number }) {
     this.roomId = allocate();
-    this.setPrivate(true);
+    const isPublic = this.roomName === "public";
+    this.setPrivate(!isPublic);
     this.lobby = {
+      isPublic,
       code: this.roomId,
       players: [],
       host: "",
@@ -106,7 +124,7 @@ export class PrivateRoom extends Room {
             client.send("pong", data);
           return;
         }
-        if (!this.lobby.driving) return;
+        if (!this.lobby.driving || this.drive?.frame.countdown) return;
         const result = controls.safeParse(data);
         if (result.success) this.drive?.accept(client.sessionId, result.data);
         return;
@@ -139,7 +157,44 @@ export class PrivateRoom extends Room {
     return (await resolve())?.digest === account.digest;
   }
   private publish() {
-    this.broadcast("lobby", this.lobby);
+    const s = this.lobby;
+    this.broadcast("lobby", s);
+    if (!s.isPublic) return;
+    const host = s.players.find((p) => p.id === s.host);
+    if (!host) {
+      if (listings.delete(s.code)) notifyBrowser();
+      return;
+    }
+    const entry: PublicRoom = {
+      code: s.code,
+      host: host.nickname,
+      circuit: s.circuit,
+      players: s.players.length,
+      capacity: this.maxClients,
+      status: s.driving
+        ? "Racing"
+        : s.preparing
+          ? "Preparing"
+          : !host.online
+            ? "Reconnecting"
+            : s.players.length >= this.maxClients
+              ? "Full"
+              : "Open",
+    };
+    if (JSON.stringify(listings.get(s.code)) === JSON.stringify(entry)) return;
+    listings.set(s.code, entry);
+    notifyBrowser();
+  }
+  canJoin() {
+    const s = this.lobby;
+    return (
+      !this.locked &&
+      !this.hasReachedMaxClients() &&
+      !s.preparing &&
+      !s.driving &&
+      s.players.length < this.maxClients &&
+      (!s.isPublic || s.players.some((p) => p.id === s.host && p.online))
+    );
   }
   private apply(c: Client, m: Command) {
     const s = this.lobby,
@@ -226,10 +281,17 @@ export class PrivateRoom extends Room {
     void this.lock();
     const interval = 1000 / this.lobby.hz;
     // Keep the room clock running for lobby timers between races.
-    const started = performance.now();
+    drive.frame.countdown = rules.countdownMs;
+    const started = performance.now() + rules.countdownMs;
     let simulated = 0;
     this.timer = setInterval(() => {
       const now = performance.now() - started;
+      if (now < 0) {
+        drive.frame.countdown = Math.ceil(-now);
+        this.broadcast("frame", drive.frame);
+        return;
+      }
+      drive.frame.countdown = 0;
       // Bound physics catch-up without discarding time from the race clock.
       simulated = Math.max(simulated, now - interval * 5);
       if (now - simulated < interval) return;
@@ -265,14 +327,15 @@ export class PrivateRoom extends Room {
     this.drive = undefined;
     this.lobby.loaded = 0;
     this.lobby.preparing = false;
-    if (this.lobby.players.length < this.maxClients) void this.unlock();
+    void this.unlock();
   }
   onJoin(
     c: Client,
     { player, identity }: { player: Guest; identity?: Identity },
   ) {
     const s = this.lobby;
-    if (s.preparing) throw Error("Preparing");
+    if (s.preparing || s.driving || s.players.length >= this.maxClients)
+      throw Error("Room full or preparing");
     if (identity) {
       if (
         [...this.members.values()].some((m) => m.playerId === identity.playerId)
@@ -313,5 +376,6 @@ export class PrivateRoom extends Room {
   onDispose() {
     clearInterval(this.timer);
     active.delete(this.roomId);
+    if (listings.delete(this.roomId)) notifyBrowser();
   }
 }

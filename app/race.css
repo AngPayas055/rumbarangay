@@ -729,3 +729,108 @@
     display: none;
   }
 }
+
+.lights {
+  z-index: 4;
+  font-size: clamp(88px, 24dvh, 220px);
+  animation: punch 0.98s both;
+  color: #ffdc36;
+  text-shadow:
+    0 0.035em #07172d,
+    0 0 0.25em #ffad2966;
+}
+.lights[data-launch="true"] {
+  color: #54ffab;
+  text-shadow:
+    0 0.035em #075048,
+    0 0 0.3em #00ff9dbb;
+  animation-duration: 0.82s;
+}
+@keyframes punch {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -12%) scale(1.7);
+  }
+  18% {
+    opacity: 1;
+    transform: translateX(-50%) scale(0.94);
+  }
+  60% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, 8%) scale(0.75);
+  }
+}
+.race-panel.broadcast,
+.race-panel.classification {
+  background: transparent;
+  pointer-events: none;
+  backdrop-filter: none;
+}
+.broadcast .online,
+.classification .results,
+.fold,
+.feed {
+  pointer-events: auto;
+  background: #071a32db;
+  max-height: 84dvh;
+  overflow: auto;
+  touch-action: pan-y;
+}
+.broadcast .online {
+  margin: 0 0 auto auto;
+  width: min(47vw, 465px);
+  padding: 10px;
+  max-height: 78dvh;
+}
+.broadcast .online h1 {
+  font-size: clamp(19px, 4vh, 36px);
+  margin: 5px 0;
+}
+.broadcast .online button,
+.fold,
+.feed button {
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 1px solid #64ede1aa;
+  color: white;
+  border-radius: 10px;
+  background: #123452;
+}
+.broadcast .online:has(> button:only-child) {
+  width: auto;
+  padding: 0;
+}
+.race-panel .fold {
+  position: fixed;
+  top: 6px;
+  right: max(8px, env(safe-area-inset-right));
+  z-index: 5;
+}
+.feed {
+  position: fixed;
+  bottom: max(6px, env(safe-area-inset-bottom));
+  left: max(10px, env(safe-area-inset-left));
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px;
+  border: 1px solid #64ede1aa;
+  border-radius: 14px;
+  color: #61ffe6;
+  font: 900 italic clamp(11px, 2.5vh, 17px)/1.4 Arial;
+  text-align: center;
+}
+.feed button {
+  font-size: 24px;
+  width: 44px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lights {
+    animation: none;
+  }
+}

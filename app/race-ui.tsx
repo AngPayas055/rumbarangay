@@ -1,3 +1,5 @@
+import { Feed } from "./multiplayer";
+import { useHud } from "../game/input";
 import { AccountButton } from "./accounts";
 import build from "../build-info.json";
 import { useNetwork } from "../game/network";
@@ -59,7 +61,7 @@ function Backdrop({ file }: { file: string }) {
     </g>
   );
 }
-export function ModeSelection() {
+export function ModeSelection({ settings }: { settings: () => void }) {
   const id = circuitChoice((s) => s.id),
     rules = circuits.find((c) => c.trackId === id) ?? training;
   const difficulty = preferences((s) => s.difficulty);
@@ -91,11 +93,17 @@ export function ModeSelection() {
   return (
     <div className="race-panel circuitScreen">
       {!busy && (
-        <small style={{
-          position: "fixed", right: "max(8px, env(safe-area-inset-right))",
-          bottom: "max(4px, env(safe-area-inset-bottom))", pointerEvents: "none",
-          font: "10px monospace", color: "#ffffffaa", textShadow: "0 1px 3px black",
-        }}>
+        <small
+          style={{
+            position: "fixed",
+            right: "max(8px, env(safe-area-inset-right))",
+            bottom: "max(4px, env(safe-area-inset-bottom))",
+            pointerEvents: "none",
+            font: "10px monospace",
+            color: "#ffffffaa",
+            textShadow: "0 1px 3px black",
+          }}
+        >
           v{build.version} #{build.build} {build.sha}
         </small>
       )}
@@ -117,6 +125,7 @@ export function ModeSelection() {
         </div>
         <div className="circuitTitle">
           <small>CHOOSE CIRCUIT</small>
+          <button onClick={settings}>Settings</button>
           <button
             aria-pressed={rules === training}
             onClick={() => circuitChoice.setState({ id: training.trackId })}
@@ -320,17 +329,22 @@ export function RaceHUD() {
           {r.message}
         </div>
       )}
-      {countdown && (
-        <div className="lights" key={countdown}>
-          {countdown}
-        </div>
-      )}
+      <Lights value={countdown} />
       {warning && <div className="warning">{warning}</div>}
     </>
   );
 }
 
+export function Lights({ value }: { value: string | number }) {
+  return value ? (
+    <div className="lights" data-launch={value === "GO!"} key={value}>
+      {value}
+    </div>
+  ) : null;
+}
 export function Results() {
+  const [folded, fold] = useState(false);
+  const watching = useHud((s) => s.watching);
   const {
     course,
     elapsed,
@@ -348,6 +362,10 @@ export function Results() {
   const quick = mode === "quick";
   const rank = standings.findIndex((p) => p.id === "player") + 1;
   const best = !previous || elapsed < previous.total;
+  const running = standings.filter(
+    (p) => p.finish === null && !p.dnf && p.id !== "player",
+  );
+  const target = running.find((p) => p.id === watching) ?? running[0];
   const leader = standings[0]?.finish;
   const headline = quick
     ? "P" + rank + " / " + standings.length
@@ -382,8 +400,28 @@ export function Results() {
       <div className="finish-banner" aria-hidden="true">
         <span>FINISH</span> {headline}
       </div>
+      {target && (
+        <Feed
+          name={target.name}
+          speed={target.speed}
+          position={standings.indexOf(target) + 1}
+          progress={target.progress}
+          cycle={(d) =>
+            useHud.setState({
+              watching:
+                running[
+                  (running.indexOf(target) + d + running.length) %
+                    running.length
+                ].id,
+            })
+          }
+        />
+      )}
       <div className="race-panel classification">
-        <div className="results">
+        <button className="fold" onClick={() => fold(!folded)}>
+          {folded ? "Show standings" : "Minimize"}
+        </button>
+        <div className="results" hidden={folded}>
           <div className="finish-head">
             <div>
               <small>
