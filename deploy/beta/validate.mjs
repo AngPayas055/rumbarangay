@@ -66,8 +66,7 @@ try {
     const p = await browser.newPage({httpCredentials:{username:"qa",password:gate},viewport:{width:1200,height:750}});
     p.setDefaultTimeout(20000);
     await p.goto(origin);
-    await p.locator(".circuitTop h1").waitFor();
-    assert.match(await p.locator(".circuitTop h1").evaluate(el=>getComputedStyle(el,"::after").content),/BETA/);
+    await expect(p.getByRole("heading",{name:"RUMBARANGAY BETA",exact:true})).toBeVisible();
     return p;
   }
   const a=await open();
