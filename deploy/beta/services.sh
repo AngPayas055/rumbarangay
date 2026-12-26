@@ -7,7 +7,7 @@ export BETA_TAG=${2:?tag}
 dc() { docker compose --env-file /dev/null -p rumbarangay-beta -f compose.yaml "$@"; }
 dc config --quiet
 case "$1" in
-  stop) dc stop beta-rooms beta-web; dc stop beta-mail beta-db; exit ;;
+  stop) dc stop beta-gate beta-rooms beta-web; dc stop beta-mail beta-db; exit ;;
   deploy|rollback) ;;
   *) exit 2 ;;
 esac
@@ -22,10 +22,10 @@ else
   [[ $count == 2 ]]
 fi
 # The migration task consumes the rooms budget only while rooms are stopped.
-dc stop beta-rooms beta-web
+dc stop beta-gate beta-rooms beta-web
 if [[ $1 == deploy ]]; then dc run --rm --no-deps beta-migrate; fi
 dc run --rm --no-deps beta-rooms node dist/backend/db-check.js
-dc up -d --no-build --wait --wait-timeout 100 beta-web beta-rooms
+dc up -d --no-build --wait --wait-timeout 120 beta-gate beta-web beta-rooms
 dc exec -T beta-rooms node -e '
 const check = require("node:assert/strict")
 ;(async () => {

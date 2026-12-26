@@ -1,4 +1,8 @@
-# Append after the dedicated certificate and tester password file are verified.
+# Proposed session gate. Replace the previous beta TLS block only after approval.
+map $http_cookie $player_cookie {
+    default "";
+    "~(?:^|;\s*)(__Host-rum_session=[A-Za-z0-9_-]{43})(?:;|$)" $1;
+}
 map $http_upgrade $beta_connection {
     default upgrade;
     '' close;
@@ -20,17 +24,38 @@ server {
     add_header Referrer-Policy no-referrer always;
     add_header X-Robots-Tag "noindex, nofollow" always;
     add_header Permissions-Policy "accelerometer=(self), gyroscope=(self), magnetometer=(self)" always;
-    auth_basic "RUMBARANGAY BETA";
-    auth_basic_user_file /etc/letsencrypt/rum-beta.htpasswd;
+    set $beta_gate beta-gate:8080;
     resolver 127.0.0.11 valid=5s ipv6=off;
     resolver_timeout 3s;
+    location = /_beta_check {
+        internal;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Authorization "";
+        proxy_pass http://$beta_gate/check;
+    }
+    location ^~ /beta/ {
+        client_max_body_size 2k;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header Authorization "";
+        proxy_pass http://$beta_gate;
+    }
+    location @beta_login {
+        add_header X-Beta-Expired 1 always;
+        add_header Cache-Control "no-store" always;
+        if ($http_accept ~* text/html) { return 303 /beta/login; }
+        return 401;
+    }
     location / {
+        auth_request /_beta_check;
+        error_page 401 = @beta_login;
         set $beta_upstream $beta_target;
         if ($http_upgrade ~* ^websocket$) { set $beta_upstream beta-rooms:2567; }
         proxy_pass http://$beta_upstream;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header Authorization "";
+        proxy_set_header Cookie $player_cookie;
         proxy_set_header Proxy-Authorization "";
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $remote_addr;

@@ -29,6 +29,10 @@ async function request(action: string, data: Record<string, unknown> = {}) {
     body: JSON.stringify(data),
     signal: AbortSignal.timeout(12000),
   });
+  if (res.status === 401 && res.headers.has("x-beta-expired"))
+    throw Error("Beta access expired. Reload to sign in again.");
+  if (action === "login" && res.status === 401)
+    throw Error("Incorrect username, email or password. Please try again.");
   const body = await res.json();
   if (!res.ok) throw Error(body.error || "Account service unavailable.");
   return body;
@@ -142,6 +146,11 @@ export function AccountButton() {
   const [page, setPage] = useState<Action>("login");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const loginAlert = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (loginError) loginAlert.current?.scrollIntoView({ block: "nearest" });
+  }, [loginError]);
   const [resendEmail, setResendEmail] = useState("");
   const [link, setLink] = useState(false);
   useEffect(() => {
@@ -168,6 +177,7 @@ export function AccountButton() {
     };
   }, []);
   function switchTo(next: Action) {
+    setLoginError("");
     setMessage("");
     setResendEmail("");
     setPage(next);
@@ -190,6 +200,7 @@ export function AccountButton() {
       return;
     }
     setBusy(true);
+    setLoginError("");
     setMessage("");
     try {
       const action = signed ? "logout" : page;
@@ -216,7 +227,9 @@ export function AccountButton() {
       if (page === "reset") setMessage("Password updated. Sign in again.");
       if (page === "verify") setMessage("Email verified. You can now sign in.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Please try again.");
+      const text = error instanceof Error ? error.message : "Please try again.";
+      if (!signed && page === "login") setLoginError(text);
+      else setMessage(text);
     } finally {
       setBusy(false);
     }
@@ -308,6 +321,7 @@ export function AccountButton() {
                     <input
                       required
                       name="password"
+                      aria-describedby={loginError ? "login-error" : undefined}
                       type="password"
                       autoComplete={
                         creating ? "new-password" : "current-password"
@@ -332,6 +346,11 @@ export function AccountButton() {
                 )}
               </>
             )}
+            {loginError && (
+              <p role="alert" id="login-error" ref={loginAlert}>
+                {loginError}
+              </p>
+            )}
             <button className="accountSubmit" type="submit">
               {busy ? "Please wait" : signed ? "Sign out" : labels[page]}
             </button>
@@ -355,6 +374,16 @@ export function AccountButton() {
             )}
           </fieldset>
         </form>
+        {process.env.NEXT_PUBLIC_LOBBY_URL === "wss://beta.rumbarangay.com" && (
+          <a
+            className="testerInbox"
+            href="/beta/inbox"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            My beta emails &amp; tester access
+          </a>
+        )}
       </dialog>
     </>
   );

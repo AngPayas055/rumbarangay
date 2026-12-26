@@ -1,3 +1,18 @@
+.accountPanel #login-error {
+  display: block;
+  margin: 0;
+  padding: 10px;
+  background: #501f31;
+  border-left: 4px solid #ff827e;
+  color: #fff;
+  scroll-margin: 12px;
+}
+.accountPanel .testerInbox {
+  display: block;
+  padding: 12px;
+  text-align: center;
+  color: #60ffe2;
+}
 .circuitTop .accountEntry {
   min-height: 34px;
   margin: 0 0 0 auto;

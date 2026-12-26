@@ -23,11 +23,31 @@ services:
     <<: *node
     image: rum-beta-web:${BETA_TAG:?immutable beta tag required}
     pull_policy: never
-    cpus: 0.20
+    cpus: 0.15
+    mem_limit: 256m
+    memswap_limit: 256m
     networks: [ingress]
     healthcheck:
       <<: *check
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1))"]
+  beta-gate:
+    <<: *node
+    image: rum-beta-rooms:${BETA_TAG:?immutable beta tag required}
+    pull_policy: never
+    command: [node, gate.cjs]
+    networks: [ingress, mail]
+    read_only: true
+    cpus: 0.05
+    mem_limit: 128m
+    memswap_limit: 128m
+    volumes:
+      - ./gate.cjs:/app/backend/gate.cjs:ro
+      - ./private/testers.json:/testers.json:ro
+    healthcheck:
+      <<: *check
+      interval: 30s
+      timeout: 12s
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:8080/check',r=>process.exit(r.statusCode===401?0:1))"]
   beta-rooms:
     <<: *node
     image: rum-beta-rooms:${BETA_TAG:?immutable beta tag required}

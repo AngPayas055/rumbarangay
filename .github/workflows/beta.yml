@@ -44,6 +44,15 @@ jobs:
         run: |
           set -euo pipefail
           bash init.sh
+          export BETA_TEST_PASSWORD=$(openssl rand -hex 24)
+          export SECOND_TEST_PASSWORD=$(openssl rand -hex 24)
+          node -e 'process.stdout.write(JSON.stringify([
+            {name:"qa",email:"beta@example.test",password:process.env.BETA_TEST_PASSWORD},
+            {name:"other",email:"other@example.test",password:process.env.SECOND_TEST_PASSWORD}
+          ]))' | docker run --rm -i --network none -v "$PWD/gate.cjs:/app/backend/gate.cjs:ro" \
+            "rum-beta-rooms:$BETA_TAG" node gate.cjs provision > private/testers.json
+          sudo chown 1000:1000 private/testers.json
+          sudo chmod 400 private/testers.json
           bash services.sh deploy "$BETA_TAG"
           bash proxy-test.sh
           bash services.sh rollback "$BETA_TAG"
