@@ -173,6 +173,8 @@ for (let i = 1; i <= 2; i++) {
 }
 const p = (await post("me", {}, cookie)).profile;
 assert.equal(p.dnf, 2);
+assert.deepEqual([p.victories, p.losses, p.winPercent], [0, 0, 0]);
+assert.deepEqual(p.best, {});
 assert.equal(p.completed, 0);
 assert.equal(new Set(p.recent.map((r) => r.raceId)).size, 2);
 assert.ok(
@@ -193,11 +195,43 @@ try {
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
   await click("Sign in");
+  await click("Create account");
+  await page.route("**/account/register", (route) =>
+    route.fulfill({
+      status: 201,
+      json: { ok: true, verificationEmailSent: false },
+    }),
+  );
+  await page.locator('dialog input[name="username"]').fill(username);
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.locator('dialog input[name="password"]').fill(next);
+  await page.locator('dialog input[name="confirmation"]').fill(next);
+  await page.locator("dialog .accountSubmit").click();
+  await expect(page.locator("dialog [role=status]")).toContainText(
+    "Your account was created",
+  );
+  await expect(page.locator("dialog .accountSubmit")).toHaveText(
+    "Resend verification",
+  );
+  await expect(page.getByLabel("Email", { exact: true })).toHaveValue(email);
+  await expect(page.locator('dialog input[type="password"]')).toHaveCount(0);
+  await page.locator("dialog").getByRole("button", { name: "Sign in" }).click();
   await page.getByLabel("Username or email").fill(username);
   await page.getByLabel("Password", { exact: true }).fill(next);
   await page.locator("dialog .accountSubmit").click();
   await expect(page.locator(".driverIdentity h1")).toHaveText(username);
-  await expect(page.locator(".driverStats")).toContainText("DNF2");
+  await expect(page.locator(".driverStats div")).toHaveText([
+    "Wins0",
+    "Losses0",
+    "DNF2",
+    "Starts2",
+    "Podiums0",
+    "Win rate0%",
+  ]);
+  await expect(page.locator(".driverStatsNote")).toContainText(
+    "including DNFs",
+  );
+  await expect(page.getByText("No time yet", { exact: true })).toHaveCount(3);
   await page.reload();
   await click("@" + username);
   await expect(page.locator(".accountPanel time")).toHaveCount(2);
@@ -217,6 +251,42 @@ try {
   await click("Sign out");
   await expect(page.locator("dialog .accountSubmit")).toHaveText("Sign in");
   console.log("Browser login, refresh, profile, signed room and logout passed");
+
+  // Exercise a finished lap without submitting a result to the server.
+  await page.route("**/account/me", (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        profile: {
+          ...p,
+          total: 4,
+          completed: 2,
+          victories: 1,
+          losses: 1,
+          podiums: 1,
+          winPercent: 25,
+          best: { juanico: 312123 },
+        },
+      },
+    }),
+  );
+  await page.reload();
+  await click("@" + username);
+  await expect(page.locator(".driverStats div")).toHaveText([
+    "Wins1",
+    "Losses1",
+    "DNF2",
+    "Starts4",
+    "Podiums1",
+    "Win rate25%",
+  ]);
+  await expect(page.getByText("05:12.123", { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 667 });
+  assert.ok(
+    await page
+      .locator("dialog")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+  );
 } finally {
   await browser.close();
 }

@@ -66,13 +66,14 @@ function DriverProfile({ player: p }: { player: Profile }) {
           <span>Joined {new Date(p.createdAt).toLocaleDateString()}</span>
         </div>
       </div>
+      <h2>Lifetime multiplayer stats</h2>
       <dl className="driverStats">
         {Object.entries({
-          "Total races": p.total,
-          Completed: p.completed,
-          Victories: p.victories,
-          Podiums: p.podiums,
+          Wins: p.victories,
+          Losses: p.losses,
           DNF: p.dnf,
+          Starts: p.total,
+          Podiums: p.podiums,
           "Win rate": p.winPercent + "%",
         }).map(([label, n]) => (
           <div key={label}>
@@ -81,7 +82,11 @@ function DriverProfile({ player: p }: { player: Profile }) {
           </div>
         ))}
       </dl>
-      <h2>Multiplayer personal bests</h2>
+      <div className="driverStatsNote">
+        {p.completed} completed. Win rate is wins divided by all starts,
+        including DNFs.
+      </div>
+      <h2>Personal bests by track · Single lap</h2>
       {Object.entries(tracks).map(([key, label]) => {
         const best = p.best[key as Circuit];
         return (
@@ -133,6 +138,7 @@ export function AccountButton() {
   const [page, setPage] = useState<Action>("login");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [resendEmail, setResendEmail] = useState("");
   const [link, setLink] = useState(false);
   useEffect(() => {
     const check = () => {
@@ -158,6 +164,7 @@ export function AccountButton() {
   }, []);
   function switchTo(next: Action) {
     setMessage("");
+    setResendEmail("");
     setPage(next);
     setLink(false);
   }
@@ -181,8 +188,16 @@ export function AccountButton() {
     setMessage("");
     try {
       const action = signed ? "logout" : page;
-      await request(action, values);
+      const result = await request(action, values);
       form.reset();
+      if (action === "register" && result.verificationEmailSent === false) {
+        switchTo("resend");
+        setResendEmail(values.email);
+        setMessage(
+          "Your account was created, but we couldn't send the email. Select Resend verification to try again.",
+        );
+        return;
+      }
       switchTo("login");
       if (action === "logout") {
         revision++;
@@ -274,6 +289,7 @@ export function AccountButton() {
                     <input
                       required
                       type="email"
+                      defaultValue={page === "resend" ? resendEmail : ""}
                       autoComplete="email"
                       name="email"
                       maxLength={254}
@@ -317,7 +333,9 @@ export function AccountButton() {
               <div className="accountLinks">
                 {(page === "login"
                   ? (["register", "forgot", "resend"] as const)
-                  : (["login"] as const)
+                  : page === "register"
+                    ? (["login", "resend"] as const)
+                    : (["login"] as const)
                 ).map((next) => (
                   <button
                     key={next}

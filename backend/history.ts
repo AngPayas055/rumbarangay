@@ -70,8 +70,10 @@ export async function profile(player: {
     total,
     completed,
     victories,
+    losses: completed - victories,
     podiums,
     dnf: total - completed,
+    // Every recorded start counts, including a timeout or disconnect.
     winPercent: total ? Math.round((1000 * victories) / total) / 10 : 0,
     best,
     recent: data.recent.map((r) => ({

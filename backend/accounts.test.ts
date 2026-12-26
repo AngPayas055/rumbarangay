@@ -28,6 +28,12 @@ test(
       await db.delete(players).where(eq(players.id, player.id));
       await pool.end();
     });
+    const empty = await profile(player);
+    assert.deepEqual(
+      [empty.total, empty.victories, empty.losses, empty.dnf, empty.winPercent],
+      [0, 0, 0, 0, 0],
+    );
+    assert.deepEqual(empty.best, {});
     const raw = randomBytes(32).toString("base64url");
     const member = {
       playerId: player.id,
@@ -82,8 +88,12 @@ test(
     await Promise.all([persist(winner), persist(winner)]);
     await persist(sample(2, 312123));
     await persist(sample(4, 334456));
+    const finishes = await profile(player);
+    assert.deepEqual([finishes.losses, finishes.winPercent], [2, 33.3]);
     await persist(sample(null, null));
     const p = await profile(player);
+    assert.equal(p.losses, 2);
+    assert.equal(p.victories + p.losses + p.dnf, p.total);
     assert.deepEqual(
       [p.total, p.completed, p.victories, p.podiums, p.dnf, p.winPercent],
       [4, 3, 1, 2, 1, 25],

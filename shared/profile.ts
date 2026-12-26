@@ -14,6 +14,7 @@ export type Profile = {
   total: number;
   completed: number;
   victories: number;
+  losses: number;
   podiums: number;
   dnf: number;
   winPercent: number;

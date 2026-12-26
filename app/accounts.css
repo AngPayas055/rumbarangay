@@ -125,7 +125,7 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
-  margin: 20px 0;
+  margin: 10px 0 6px;
 }
 .driverStats div {
   background: #193859;
@@ -133,6 +133,7 @@
   border-radius: 9px;
 }
 .driverStats dt,
+.driverStatsNote,
 .lapRow time,
 .accountPanel label span,
 .driverIdentity span {

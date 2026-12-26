@@ -221,7 +221,13 @@ export async function accountRequest(
         .onConflictDoNothing()
         .returning({ id: players.id, email: players.email });
       if (!player) return fail(409, "Username or email unavailable.");
-      await sendLink(player, "verify", origin);
+      // Registration is already committed. Retrying it would hit the unique index.
+      try {
+        await sendLink(player, "verify", origin);
+      } catch {
+        console.error("Registration verification email failed");
+        return reply(201, { ok: true, verificationEmailSent: false });
+      }
       return reply(201, { ok: true });
     }
     if (action === "login") {
