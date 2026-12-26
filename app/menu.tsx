@@ -1,3 +1,4 @@
+import { ControlSettings } from "./control-settings";
 import { useNetwork } from "../game/network";
 import { Attribution } from "./race-ui";
 import { choose, useRace } from "../game/session";
@@ -154,98 +155,157 @@ export function Toolbar({ touch }: { touch: boolean }) {
     </nav>
   );
 }
-export function Menu() {
+export function Menu({
+  main = false,
+  close,
+}: { main?: boolean; close?: () => void } = {}) {
+  const [controls, tab] = useState(main);
+  const [home, setHome] = useState(false);
+  const [editing, edit] = useState(false);
   const online = useNetwork((s) => !!s.drive);
   const bridge = useRace((s) => s.course.environment !== "circuit");
   const trial = useRace((s) => s.mode === "trial" || s.mode === "quick");
-  const { quality, auto, showFPS, showMap } = preferences();
+  const { quality, autoGas, showFPS, showMap } = preferences();
+  if (online && home && !main) {
+    if (editing) return <Menu main close={() => edit(false)} />;
+    return (
+      <div className="race-panel circuitScreen">
+        <div className="picker">
+          <div className="circuitTop">
+            <h1>
+              RUMBA<span>RANGAY</span>
+            </h1>
+            <button onClick={() => edit(true)}>Settings</button>
+          </div>
+          <div className="circuitTitle">
+            <small>RACE IN PROGRESS</small>
+          </div>
+          <p>Your seat is connected. The race clock is still running.</p>
+          <div className="choices">
+            <button aria-label="Leave Room" onClick={() => choose(null)}>
+              Leave Room<p>Retire and choose another mode</p>
+            </button>
+            <button
+              aria-label="Return to Race"
+              onClick={() => action("Escape")}
+            >
+              Return to Race<p>Resume driving</p>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <article>
       <div>
-        <h1>{online ? "ONLINE" : "PAUSED"}</h1>
-        {online && <p>Controls paused. Other drivers are still moving.</p>}
-        <button onClick={() => action("Escape")}>&#9654; RESUME</button>
-        <div className="race-actions">
-          {trial && (
-            <button
-              onClick={() => {
-                if (window.confirm("Restart and discard this run?"))
-                  choose(useRace.getState().mode);
-              }}
-            >
-              Restart Race
-            </button>
-          )}
-          <button
-            onClick={() => {
-              if (
-                !trial ||
-                window.confirm("Leave this race and discard your times?")
-              )
-                choose(null);
-            }}
-          >
-            Main Menu
+        {main ? (
+          <>
+            <h1>Settings</h1>
+            <button onClick={close}>Done</button>
+          </>
+        ) : (
+          <>
+            <h1>{online ? "ONLINE" : "PAUSED"}</h1>
+            {online && <p>Controls paused. Other drivers are still moving.</p>}
+            <button onClick={() => action("Escape")}>&#9654; RESUME</button>
+            <div className="race-actions">
+              {trial && (
+                <button
+                  onClick={() => {
+                    if (window.confirm("Restart and discard this run?"))
+                      choose(useRace.getState().mode);
+                  }}
+                >
+                  Restart Race
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  if (online) setHome(true);
+                  else if (
+                    !trial ||
+                    window.confirm("Leave this race and discard your times?")
+                  )
+                    choose(null);
+                }}
+              >
+                Main Menu
+              </button>
+            </div>
+          </>
+        )}
+        <div className="controlRow">
+          <button aria-pressed={!controls} onClick={() => tab(false)}>
+            General
+          </button>
+          <button aria-pressed={controls} onClick={() => tab(true)}>
+            Controls
           </button>
         </div>
-        <h2>Settings</h2>
-        <label>
-          Graphics
-          <select
-            value={quality}
-            onChange={(e) =>
-              update({ quality: e.target.value as typeof quality })
-            }
-          >
-            {levels.map((l) => (
-              <option key={l}>{l}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Auto-accelerate
-          <input
-            type="checkbox"
-            checked={auto}
-            onChange={(e) => update({ auto: e.target.checked })}
-          />
-        </label>
-        <label>
-          Show FPS
-          <input
-            type="checkbox"
-            checked={showFPS}
-            onChange={(e) => update({ showFPS: e.target.checked })}
-          />
-        </label>
-        <label>
-          Show minimap
-          <input
-            type="checkbox"
-            checked={showMap}
-            onChange={(e) => update({ showMap: e.target.checked })}
-          />
-        </label>
-        <details className="mixer">
-          <summary>Audio &amp; effects</summary>
-          <EffectsSettings />
-        </details>
-        {bridge && (
-          <p className="credit">
-            <Attribution />
-          </p>
+        {controls ? (
+          <ControlSettings />
+        ) : (
+          <>
+            <label>
+              Graphics
+              <select
+                value={quality}
+                onChange={(e) =>
+                  update({ quality: e.target.value as typeof quality })
+                }
+              >
+                {levels.map((l) => (
+                  <option key={l}>{l}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Auto-accelerate
+              <input
+                type="checkbox"
+                checked={autoGas}
+                onChange={(e) => update({ autoGas: e.target.checked })}
+              />
+            </label>
+            <label>
+              Show FPS
+              <input
+                type="checkbox"
+                checked={showFPS}
+                onChange={(e) => update({ showFPS: e.target.checked })}
+              />
+            </label>
+            <label>
+              Show minimap
+              <input
+                type="checkbox"
+                checked={showMap}
+                onChange={(e) => update({ showMap: e.target.checked })}
+              />
+            </label>
+            <details className="mixer">
+              <summary>Audio &amp; effects</summary>
+              <EffectsSettings />
+            </details>
+            {bridge && (
+              <p className="credit">
+                <Attribution />
+              </p>
+            )}
+            <details>
+              <summary>About Rumbarangay</summary>
+              Rumbarangay contains fictionalized representations of real
+              Philippine locations. The game is not affiliated with or endorsed
+              by any institution depicted or referenced.
+            </details>
+            <details>
+              <summary>Install Rumbarangay</summary>Open your browser menu and
+              choose Install app or Add to Home Screen. On iPhone or iPad, use
+              the Safari Share menu and choose Add to Home Screen.
+            </details>
+          </>
         )}
-        <details>
-          <summary>About Rumbarangay</summary>
-          Rumbarangay contains fictionalized representations of real Philippine
-          locations. The game is not affiliated with or endorsed by any
-          institution depicted or referenced.
-        </details>
-        <details>
-          <summary>Install Rumbarangay</summary>Open your browser menu and
-          choose Install app or Add to Home Screen. On iPhone or iPad, use the
-          Safari Share menu and choose Add to Home Screen.
-        </details>
       </div>
     </article>
   );

@@ -1,0 +1,68 @@
+.controlRow {
+  display: flex;
+  clear: both;
+  gap: 6px;
+  margin: 12px 0;
+}
+.controlRow button {
+  flex: 1;
+  padding: 8px;
+  min-height: 42px;
+}
+.controlRow button[aria-pressed="true"] {
+  background: #ffdc36;
+  color: #07172d;
+}
+.controlRow button:disabled {
+  opacity: 0.45;
+}
+.settingsControls button {
+  float: none;
+}
+.settingsControls label {
+  gap: 6px;
+  font-size: 13px;
+  min-height: 44px;
+}
+.settingsControls input[type="range"] {
+  margin-left: auto;
+  width: 36%;
+}
+.settingsControls strong {
+  min-width: 26px;
+}
+.settingsControls p {
+  font-size: 13px;
+  color: #bed2ec;
+  margin: 8px 0;
+}
+.settingsControls .preview {
+  position: relative;
+  inset: auto;
+  height: 136px;
+  margin-top: 10px;
+  border-radius: 12px;
+  background: linear-gradient(118deg, #174663, #051327);
+  --size: min(24cqh, 18cqh * var(--scale));
+  --minimum: 20px;
+  --wheel: min(31cqh, var(--size) * 1.25 * var(--steer));
+}
+.preview .pad {
+  font-size: 9px;
+  padding: 0;
+  color: white;
+}
+.preview .pad:active {
+  box-shadow: inset 0 0 0 3px #ffdc36;
+}
+.preview .p1 {
+  left: calc(2% + var(--wheel) + 10px);
+}
+.settingsControls select {
+  max-width: 50%;
+}
+
+.settingsControls meter {
+  width: 100%;
+  height: 18px;
+}

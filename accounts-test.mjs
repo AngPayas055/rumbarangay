@@ -92,6 +92,37 @@ const first = await post("login", { login: username, password });
 const second = await post("login", { login: email, password });
 assert.ok(first.cookie && second.cookie && first.cookie !== second.cookie);
 assert.equal((await post("me", {}, first.cookie)).profile.username, username);
+const { defaults } = await import("./backend/dist/shared/controls.js");
+const desktop = { username, device: "desktop" },
+  mobile = { username, device: "mobile" };
+await post("controls", mobile, "", 401);
+await post("controls", { ...mobile, username: "Other" }, first.cookie, 401);
+await post(
+  "controls",
+  { ...mobile, value: { ...defaults, nitro: 999 } },
+  first.cookie,
+  400,
+);
+await post(
+  "controls",
+  { ...mobile, value: { ...defaults, sensitivity: 201 } },
+  first.cookie,
+  400,
+);
+await Promise.all([
+  post(
+    "controls",
+    { ...mobile, value: { ...defaults, tilt: true } },
+    first.cookie,
+  ),
+  post(
+    "controls",
+    { ...desktop, value: { ...defaults, size: 120 } },
+    second.cookie,
+  ),
+]);
+assert.equal((await post("controls", mobile, second.cookie)).value.tilt, true);
+assert.equal((await post("controls", desktop, first.cookie)).value.size, 120);
 await post("logout", {}, first.cookie);
 assert.equal((await post("me", {}, first.cookie)).profile, null);
 assert.equal((await post("me", {}, second.cookie)).profile.total, 0);
@@ -108,6 +139,7 @@ await post(
 assert.equal((await post("me", {}, second.cookie)).profile, null);
 await post("login", { login: username, password }, "", 401);
 const { cookie } = await post("login", { login: email, password: next });
+assert.equal((await post("controls", desktop, cookie)).value.size, 120);
 await post("results", { position: 1 }, cookie, 404);
 console.log(
   "Registration, uniqueness, verification, independent sessions, logout and recovery passed",
@@ -165,6 +197,25 @@ for (let i = 1; i <= 2; i++) {
   for (const room of [host, other])
     room.send("command", { type: "loaded", run: state.run });
   await until(() => state.driving);
+  if (i === 2) {
+    const seat = host.sessionId;
+    const run = state.run;
+    const token = host.reconnectionToken;
+    host.connection.close();
+    await delay(500);
+    host = await client.reconnect(token);
+    assert.equal(host.sessionId, seat);
+    let resumed = false;
+    host.onMessage("lobby", (s) => (state = s));
+    host.onMessage("frame", (frame) => {
+      if (frame.run === run && frame.cars.some((car) => car.id === seat))
+        resumed = true;
+    });
+    host.send("command", { type: "sync" });
+    await until(
+      () => resumed && state.driving && state.players.every((p) => p.online),
+    );
+  }
   await other.leave();
   await host.leave();
   await expect
@@ -243,6 +294,34 @@ try {
     true,
   );
   await click("Close account");
+  await click("Settings");
+  await expect(page.getByLabel("Button size")).toHaveValue("120");
+  await page.route("**/account/controls", (r) => r.abort());
+  await page.getByLabel("Button size").fill("113");
+  await expect(page.locator(".settingsControls")).toContainText(
+    "retry pending",
+  );
+  await page.unroute("**/account/controls");
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.locator(".settingsControls")).toContainText("Synced");
+  assert.equal((await post("controls", desktop, cookie)).value.size, 113);
+  const phone = await browser.newPage({
+    hasTouch: true,
+    viewport: { width: 800, height: 400 },
+    storageState: { cookies: await page.context().cookies(), origins: [] },
+  });
+  await phone.goto(origin);
+  await phone
+    .getByRole("button", { name: "Continue without fullscreen" })
+    .click();
+  await phone.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(phone.locator(".settingsControls")).toContainText("Synced");
+  await expect(phone.getByLabel("Button size")).toHaveValue("100");
+  await expect(
+    phone.getByRole("button", { name: "Enable tilt" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await phone.close();
+  await click("Done");
   await click("Multiplayer");
   await click("Create Room");
   await expect(page.locator(".driverRow")).toContainText("@" + username);
@@ -259,6 +338,7 @@ try {
         enabled: true,
         profile: {
           ...p,
+          username: "W".repeat(20),
           total: 4,
           completed: 2,
           victories: 1,
@@ -271,7 +351,7 @@ try {
     }),
   );
   await page.reload();
-  await click("@" + username);
+  await click("@" + "W".repeat(20));
   await expect(page.locator(".driverStats div")).toHaveText([
     "Wins1",
     "Losses1",
@@ -281,7 +361,23 @@ try {
     "Win rate25%",
   ]);
   await expect(page.getByText("05:12.123", { exact: true })).toBeVisible();
-  await page.setViewportSize({ width: 375, height: 667 });
+  for (const [width, height] of [
+    [1672, 991],
+    [667, 375],
+    [375, 667],
+  ]) {
+    await page.setViewportSize({ width, height });
+    assert.ok(
+      await page
+        .locator(".driverIdentity h1")
+        .evaluate(
+          (el) =>
+            el.scrollWidth <= el.clientWidth &&
+            el.clientHeight <=
+              Math.ceil(parseFloat(getComputedStyle(el).lineHeight)),
+        ),
+    );
+  }
   assert.ok(
     await page
       .locator("dialog")

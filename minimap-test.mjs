@@ -6,6 +6,9 @@ const browser = await chromium.launch({
 try {
   const p = await browser.newPage();
   await p.goto(process.env.GAME_URL || "http://localhost:3047");
+  await p.getByRole("button", { name: "Settings", exact: true }).click();
+  await p.getByLabel("Auto-accelerate").uncheck();
+  await p.getByRole("button", { name: "Done", exact: true }).click();
   await p.getByRole("button", { name: "Practice", exact: true }).click();
   const map = p.locator(".minimap"),
     arrow = map.locator(":scope > path");

@@ -1,3 +1,4 @@
+import { selectControls } from "../game/controls";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { create } from "zustand";
 import { tracks, type Circuit } from "../shared/lobby";
@@ -18,7 +19,7 @@ export function lobbyEndpoint() {
   );
 }
 
-async function request(action: string, data: Record<string, string> = {}) {
+async function request(action: string, data: Record<string, unknown> = {}) {
   const endpoint = lobbyEndpoint().replace(/^ws/, "http");
   const res = await fetch(endpoint + "/account/" + action, {
     method: "POST",
@@ -37,6 +38,7 @@ async function refresh() {
   const pending = ++revision;
   const { enabled, profile } = await request("me");
   if (pending !== revision) return;
+  selectControls(profile?.username ?? "", request);
   useAccount.setState({ enabled: !!enabled, profile: profile ?? null });
 }
 
@@ -62,7 +64,9 @@ function DriverProfile({ player: p }: { player: Profile }) {
         </svg>
         <div>
           <small>Driver profile</small>
-          <h1>{p.username}</h1>
+          <h1 style={{ fontSize: `min(32px, ${98 / p.username.length}cqi)` }}>
+            {p.username}
+          </h1>
           <span>Joined {new Date(p.createdAt).toLocaleDateString()}</span>
         </div>
       </div>
@@ -153,6 +157,7 @@ export function AccountButton() {
       setLink(true);
       dialog.current?.showModal();
     }
+    selectControls(useAccount.getState().profile?.username ?? "", request);
     readLink();
     check();
     window.addEventListener("hashchange", readLink);
@@ -201,6 +206,7 @@ export function AccountButton() {
       switchTo("login");
       if (action === "logout") {
         revision++;
+        selectControls("", request);
         useAccount.setState({ profile: null });
       } else if (action === "login" || link) await refresh();
       if (page === "register" || page === "resend")

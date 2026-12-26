@@ -1,9 +1,11 @@
+import { mapped, tiltTurn } from "./controls";
 import { initialPrompt } from "./fullscreen";
 import { preferences } from "./preferences";
 import { create } from "zustand";
 import { spawn } from "./state";
 export const useHud = create(() => ({
   kart: spawn(),
+  watching: "",
   playing: false,
   paused: false,
   recommend: false,
@@ -44,12 +46,19 @@ export function takeReset() {
   return r;
 }
 export function input() {
+  const s = useHud.getState();
   const has = (a: string, b = "") =>
     keys.has(a) || keys.has(b) || Array.from(fingers.values()).includes(a);
   return {
-    gas: preferences.getState().auto || has("KeyW", "ArrowUp"),
+    gas:
+      !has("KeyS", "ArrowDown") &&
+      (preferences.getState().autoGas || has("KeyW", "ArrowUp")),
     brake: has("KeyS", "ArrowDown"),
-    turn: +has("KeyD", "ArrowRight") - +has("KeyA", "ArrowLeft"),
+    turn:
+      +has("KeyD", "ArrowRight") - +has("KeyA", "ArrowLeft") ||
+      (s.playing && !s.paused && !s.recommend && !s.portrait && !s.recovering
+        ? tiltTurn()
+        : 0),
     drift: has("Space"),
     nitro: has("ShiftLeft", "ShiftRight"),
   };
@@ -96,12 +105,11 @@ export function listen() {
     "keydown",
     (e) => {
       if (
-        e.ctrlKey ||
+        (e.ctrlKey && !e.code.startsWith("Control")) ||
         e.altKey ||
         e.metaKey ||
-        !/^(Key[WASDRCF]|Arrow(Up|Down|Right|Left)|Space|ShiftLeft|ShiftRight|Escape)$/.test(
-          e.code,
-        )
+        !mapped(e.code) ||
+        e.defaultPrevented
       )
         return;
       const s = useHud.getState();
@@ -117,12 +125,12 @@ export function listen() {
       if (e.repeat) return;
       if (e.code !== "Escape") useHud.setState({ touch: false });
       fingers.clear();
-      keys.add(e.code);
-      action(e.code);
+      keys.add(mapped(e.code));
+      action(mapped(e.code));
     },
     options,
   );
-  window.addEventListener("keyup", (e) => keys.delete(e.code), options);
+  window.addEventListener("keyup", (e) => keys.delete(mapped(e.code)), options);
   window.addEventListener(
     "pointerdown",
     (e) => {

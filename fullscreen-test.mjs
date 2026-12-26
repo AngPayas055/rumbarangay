@@ -20,6 +20,11 @@ try {
           : { width: 844, height: 390 },
     });
     await p.addInitScript((mode) => {
+      // Manual throttle isolates input leakage from the fullscreen prompt.
+      localStorage.setItem(
+        "rumbarangay.settings",
+        JSON.stringify({ autoGas: false }),
+      );
       if (mode === "standalone")
         Object.defineProperty(navigator, "standalone", { value: true });
       if (mode === "unsupported")

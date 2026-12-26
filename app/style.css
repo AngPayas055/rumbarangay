@@ -190,10 +190,44 @@ nav span {
   background: #09182f;
   padding: 10px;
 }
-.hud {
-  --size: clamp(44px, min(18vh, 16vw), 100px);
-  --size: clamp(44px, min(18dvh, 16vw), 100px);
+.pads {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  container-type: size;
+  --size: clamp(
+    44px,
+    min(18dvh * var(--scale), 16dvw * var(--scale)),
+    min(100px * var(--scale), 24cqh, 19cqw)
+  );
+  --wheel: min(21cqw, 31cqh, max(48px, var(--size) * 1.25 * var(--steer)));
   --step: calc(var(--size) + 9px);
+}
+.pads.mirrored {
+  transform: scaleX(-1);
+}
+.mirrored .pad {
+  transform: scaleX(-1);
+}
+.pads .pad {
+  position: absolute;
+  pointer-events: auto;
+  bottom: calc(4% + var(--action));
+  width: max(var(--minimum, 44px), var(--size) * var(--individual, 1));
+  height: max(var(--minimum, 44px), var(--size) * var(--individual, 1));
+}
+.pads .p0,
+.pads .p1 {
+  width: var(--wheel);
+  height: var(--wheel);
+  bottom: calc(4% + var(--lift));
+}
+.pads .p1 {
+  left: calc(2% + var(--wheel) + 10px);
+}
+.pads .p4,
+.pads .p5 {
+  bottom: calc(4% + var(--action) + var(--step));
 }
 .pad {
   bottom: 4%;
@@ -228,13 +262,13 @@ nav span {
 .p5 {
   right: 2%;
 }
-.p3 {
+.pad[data-action="KeyW"] {
   background: #007862;
 }
-.p4 {
+.pad[data-action="Space"] {
   background: #c44a14;
 }
-.p5 {
+.pad[data-action="ShiftLeft"] {
   background: #1162ab;
 }
 .p4,
@@ -537,9 +571,10 @@ nav .fs-highlight {
   pointer-events: none;
 }
 .mobile .minimap {
-  width: clamp(90px, 28dvh, 130px);
-  max-width: none;
-  max-height: calc(94% - 72px - 2 * var(--size));
+  left: 1%;
+  right: auto;
+  top: calc(2% + 78px);
+  width: clamp(74px, min(27dvh, calc(47dvh - 86px)), 130px);
 }
 
 .mixer summary {
