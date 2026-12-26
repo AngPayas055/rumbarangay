@@ -1,3 +1,4 @@
+import { valid } from "../shared/controls";
 import { randomBytes, createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { hash, verify, argon2id } from "argon2";
@@ -199,6 +200,34 @@ export async function accountRequest(
         profile: player ? await profile(player) : null,
       });
     }
+    if (action === "controls") {
+      const { username, device, value } = z
+        .object({
+          username: z.string(),
+          device: z.enum(["desktop", "mobile"]),
+          value: z.unknown().optional(),
+        })
+        .strict()
+        .parse(data);
+      const player = await current(req);
+      if (!player || player.username !== username)
+        return fail(401, "Sign in again.");
+      if (value !== undefined) {
+        if (!valid(value)) return fail(400, "Invalid controls.");
+        await db
+          .update(players)
+          .set({
+            controls: sql`jsonb_set(${players.controls}, ARRAY[${device}::text], ${JSON.stringify(value)}::jsonb)`,
+          })
+          .where(eq(players.id, player.id));
+        return reply(200, { ok: true });
+      }
+      const [row] = await db
+        .select({ value: sql`${players.controls} -> ${device}::text` })
+        .from(players)
+        .where(eq(players.id, player.id));
+      return reply(200, row);
+    }
     if (action === "logout") {
       const key = sessionKey(req);
       if (key) await db.delete(sessions).where(eq(sessions.digest, key));
@@ -263,13 +292,11 @@ export async function accountRequest(
         await tx.delete(sessions).where(lt(sessions.expiresAt, new Date()));
         const old = sessionKey(req);
         if (old) await tx.delete(sessions).where(eq(sessions.digest, old));
-        await tx
-          .insert(sessions)
-          .values({
-            playerId: player.id,
-            digest: digest(key),
-            expiresAt: new Date(Date.now() + ttl * 1000),
-          });
+        await tx.insert(sessions).values({
+          playerId: player.id,
+          digest: digest(key),
+          expiresAt: new Date(Date.now() + ttl * 1000),
+        });
         return true;
       });
       if (!created) return fail(401, "Please sign in again.");

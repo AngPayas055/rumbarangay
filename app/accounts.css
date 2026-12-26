@@ -117,8 +117,11 @@
 }
 .driverIdentity > div {
   min-width: 0;
+  flex: 1;
+  container-type: inline-size;
 }
-.driverIdentity h1 {
+.accountPanel .driverIdentity h1 {
+  font: italic 900 32px/1.2 Arial, sans-serif;
   margin: 3px 0;
 }
 .driverStats {
@@ -165,5 +168,10 @@
   }
   .driverStats {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 480px) {
+  .driverIdentity svg {
+    display: none;
   }
 }

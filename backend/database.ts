@@ -3,6 +3,7 @@ import { loadEnvFile } from "node:process";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import {
+  jsonb,
   pgTable,
   uuid,
   text,
@@ -34,6 +35,7 @@ export const players = pgTable("players", {
   username: text("username").notNull(),
   email: text("email").notNull(),
   passwordHash: text("password_hash").notNull(),
+  controls: jsonb("controls").notNull().default({}),
   verified: boolean("verified").notNull().default(false),
   createdAt: date("created_at").defaultNow(),
 });
