@@ -230,7 +230,14 @@ try {
   await a.keyboard.down("w");
   await expect.poll(() => marker(b)).not.toEqual(posB);
   await a.keyboard.up("w");
-  await b.route("**/matchmake/reconnect/**", (route) => route.abort());
+  // Keep automatic retries offline until the manual click actually fires.
+  const reconnect = b.getByRole("button", { name: "Reconnect", exact: true });
+  let automaticAttempts = 0;
+  await b.route("**/matchmake/reconnect/**", async (route) => {
+    if (await b.evaluate(() => window.manualReconnect)) return route.continue();
+    automaticAttempts++;
+    await route.abort();
+  });
   await b.evaluate(() => window.lobbySocket.close());
   await expect(b.locator(".netStatus")).toContainText("Reconnecting");
   const countdown = b.getByRole("timer");
@@ -238,10 +245,17 @@ try {
   const initial = await countdown.innerText();
   await expect(countdown).not.toHaveText(initial);
   await expect(a.locator("[data-peer]")).toHaveCount(0);
-  await b.unroute("**/matchmake/reconnect/**");
-  await click(b, "Reconnect");
+  await expect.poll(() => automaticAttempts).toBeGreaterThan(0);
+  await reconnect.evaluate((button) => {
+    button.addEventListener("click", () => (window.manualReconnect = true), {
+      capture: true,
+      once: true,
+    });
+  });
+  await reconnect.click();
 
   await expect(b.locator(".netStatus")).toContainText("ms", { timeout: 10000 });
+  await b.unroute("**/matchmake/reconnect/**");
   await expect(countdown).toHaveCount(0);
   await expect(a.locator("[data-peer]")).toHaveCount(1);
   const before = await marker(a);
