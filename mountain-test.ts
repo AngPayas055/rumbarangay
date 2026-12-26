@@ -70,7 +70,7 @@ function checkSurface(t: Track, navigationPath: ReturnType<typeof navigation>) {
     );
     assert(i >= 0);
     const k = Object.assign(spawn(), points[i], {
-      speed: cfg.boostMax,
+      speed: 220 / 3.6,
       yaw: navigationPath[i].yaw,
       path: navigationPath[i].yaw,
       fuel: 100,
@@ -86,7 +86,7 @@ function checkSurface(t: Track, navigationPath: ReturnType<typeof navigation>) {
       assert(
         Math.abs(y - last) < 0.052 &&
           k.boost &&
-          k.speed === cfg.boostMax &&
+          k.speed > 220 / 3.6 &&
           !k.stuck,
       );
       last = y;

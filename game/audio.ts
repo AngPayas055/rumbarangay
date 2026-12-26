@@ -317,6 +317,8 @@ export class GameAudio {
     rough: boolean,
     coastal: boolean,
     peers?: Iterable<Rival>,
+    networkLight?: number,
+    finished = false,
   ) {
     if (!this.ctx || this.ctx.state !== "running") return;
     if (this.run !== r.splits) {
@@ -325,12 +327,18 @@ export class GameAudio {
       if (this.theme === "racing") this.theme = undefined;
       this.lastUpdate = -1;
     }
-    const changed = this.phase !== r.phase;
+    const remaining = networkLight ?? r.remaining;
+    const phase = finished
+      ? "finished"
+      : networkLight !== undefined && remaining > 0
+        ? "countdown"
+        : r.phase;
+    const changed = this.phase !== phase;
     const t = this.now,
-      playing = r.phase === "racing",
-      grid = r.phase === "countdown";
-    if (changed && !(playing || grid)) this.reset(r.phase !== "paused");
-    if (changed && r.phase === "finished") {
+      playing = phase === "racing",
+      grid = phase === "countdown";
+    if (changed && !(playing || grid)) this.reset(phase !== "paused");
+    if (changed && phase === "finished") {
       this.shot("finish", 0.65);
       if (field)
         this.shot(
@@ -340,12 +348,12 @@ export class GameAudio {
           0.48,
         );
     }
-    if (grid && this.light !== Math.ceil(r.remaining / 1000)) {
-      this.light = Math.ceil(r.remaining / 1000);
-      this.shot("beep", 0.52);
+    if (grid && this.light !== Math.ceil(remaining / 1000)) {
+      this.light = Math.ceil(remaining / 1000);
+      this.shot("beep", 0.52, 1.29 - this.light * 0.12);
     }
     if (playing && this.phase === "countdown") this.shot("beep", 0.65, 1.48);
-    this.phase = r.phase;
+    this.phase = phase;
     if (playing) {
       if (r.splits.length > this.gate) {
         this.gate = r.splits.length;
@@ -361,10 +369,10 @@ export class GameAudio {
     if (!changed && t - this.lastUpdate < 1 / 30) return;
     this.lastUpdate = t;
     this.themeFor(
-      !r.mode ? "menu" : r.phase === "finished" ? "results" : "racing",
-      r.phase === "paused",
+      !r.mode ? "menu" : phase === "finished" ? "results" : "racing",
+      phase === "paused",
     );
-    if (r.phase === "selection") {
+    if (phase === "selection") {
       const { open, rev, preview } = garage.getState();
       const elapsed = (performance.now() - rev) / 1500;
       const rpm =
@@ -388,7 +396,11 @@ export class GameAudio {
     const speed = Math.abs(k.speed),
       load = playing && input.gas && !input.brake ? 1 : 0;
     const rpm = clamp(
-      speed / cfg.boostMax + 0.09 * load - (input.brake ? 0.08 : 0),
+      grid
+        ? 0.35 + 0.45 * Math.sin((remaining * Math.PI) / 1000) ** 2
+        : speed / (cfg.max + cfg.accel * cfg.boostMultiplier) +
+            0.09 * load -
+            (input.brake ? 0.08 : 0),
     );
     this.loop("motor", "engine", 0.26 * (1 - rpm * 0.78), 0.8 + rpm * 1.2);
     this.loop(

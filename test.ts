@@ -69,7 +69,7 @@ for (const speed of [3, 25, cfg.max]) {
     assert(Math.abs(k.speed - speed - cfg.accel * 1.5 * cfg.dt) < 1e-9);
     assert(Math.abs((k.z - z) / cfg.dt - k.speed) < 1e-9);
     run(100, 0, false, gas, false, true);
-    if (speed === cfg.max) assert.equal(Math.round(k.speed * 3.6), 220);
+    if (speed === cfg.max) assert(k.speed * 3.6 > 220);
   }
 }
 for (const fuel of [0, cfg.minFuel - 0.01]) {
@@ -79,15 +79,21 @@ for (const fuel of [0, cfg.minFuel - 0.01]) {
 }
 Object.assign(k, spawn(), { speed: 5, fuel: cfg.fuelCapacity });
 run(Math.round(3 / cfg.dt), 0, false, true, false, true);
-assert(k.boost && k.fuel < 1e-8 && k.speed === cfg.boostMax);
+const peak = k.speed;
+assert(
+  k.boost &&
+    k.fuel < 1e-8 &&
+    Math.abs(peak - (5 + cfg.accel * cfg.boostMultiplier * cfg.boostSeconds)) <
+      1e-8,
+);
 run(2, 0, false, true, false, true);
 assert(
   !k.boost &&
-    k.fuel <= 2 * cfg.dt + 1e-8 &&
+    Math.abs(k.fuel - 2 * cfg.dt * 2) < 1e-8 &&
     k.speed > cfg.max &&
-    k.speed < cfg.boostMax,
+    k.speed < peak,
 );
-assert(cfg.boostMax - k.speed <= 2 * cfg.drag * cfg.dt + 1e-9);
+assert(peak - k.speed <= 2 * cfg.drag * cfg.dt + 1e-9);
 Object.assign(k, spawn(), { speed: cfg.max, fuel: cfg.minFuel });
 run(1, 0, false, true, true, true);
 assert(!k.boost && k.fuel >= cfg.minFuel && k.speed < cfg.max);

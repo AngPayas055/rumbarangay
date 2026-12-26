@@ -78,7 +78,7 @@ for (const sign of [-1, 1]) {
     ...points[sign < 0 ? 90 : geo.mid + n - 90],
     yaw,
     path: yaw,
-    speed: cfg.boostMax,
+    speed: 220 / 3.6,
     fuel: 100,
   };
   for (let i = 0; i < 80; i++) {
@@ -183,7 +183,17 @@ for (const model of models)
         { gas: true, turn: 0, brake: false, drift: false, nitro: true },
         rush,
       );
-    assert.equal(kart.speed, cfg.boostMax);
+    assert(
+      Math.abs(
+        kart.speed -
+          (cfg.max +
+            310 *
+              cfg.dt *
+              cfg.accel *
+              cfg.boostMultiplier *
+              roster[model].stats.accel),
+      ) < 1e-7,
+    );
     const expectedFuel =
       100 *
       (1 - (310 * cfg.dt) / (cfg.boostSeconds * roster[model].stats.nitro));

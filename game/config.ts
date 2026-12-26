@@ -41,7 +41,6 @@ export const cfg = {
   chainQualityBonus: 0.15,
   warmup: 0.46,
   chainWindow: 0.74,
-  boostMax: 220 / 3.6, // m/s
   boostMultiplier: 1.5,
   boostSeconds: 3,
   fuelCapacity: 100,

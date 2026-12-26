@@ -42,7 +42,13 @@ for (const [run, level] of ([...levelsAI, "Normal"] as const).entries()) {
       if (r.kart.quality > 0) drifting.add(r.id);
       if (r.kart.slide) slides.add(r.id);
       if (r.kart.boost) boosts.add(r.id);
-      assert(r.kart.speed <= cfg.boostMax + 0.00001 && r.kart.fuel >= 0);
+      assert(
+        Number.isFinite(r.kart.speed) &&
+          r.kart.speed <=
+            cfg.max * 1.25 +
+              cfg.accel * cfg.boostMultiplier * cfg.boostSeconds * 1.6 &&
+          r.kart.fuel >= 0,
+      );
     }
     if (
       field.bots.every((b) => b.done) &&
