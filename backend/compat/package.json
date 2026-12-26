@@ -1,0 +1,8 @@
+{
+  "name": "rum-colyseus-id-adapter",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": {
+    "secure-id": "npm:nanoid@3.3.18"
+  }
+}

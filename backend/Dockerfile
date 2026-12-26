@@ -2,6 +2,8 @@
 FROM node:22-bookworm-slim AS build
 WORKDIR /app/backend
 COPY backend/package.json backend/package-lock.json ./
+ENV npm_config_install_links=true
+COPY backend/compat/package.json backend/compat/index.js ./compat/
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY backend/tsconfig.json backend/*.ts ./
 COPY game ../game
