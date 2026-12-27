@@ -148,7 +148,7 @@ export function Rejoin({ join }: { join: (code: string) => void }) {
 }
 
 export function Multiplayer({ close }: { close: () => void }) {
-  const [visibility, setVisibility] = useState<"private" | "public">("private");
+  const [visibility, setVisibility] = useState<"private" | "public">("public");
   const particles = preferences((s) => s.particles);
   const player = useAccount((s) => s.profile);
   const [asGuest, setAsGuest] = useState(false);

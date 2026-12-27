@@ -83,16 +83,16 @@ try {
   await p.waitForFunction(
     () => parseFloat(document.querySelector(".bar div").style.width) >= 7,
   );
-  await p.keyboard.down("ShiftLeft");
+  await p.keyboard.down("Numpad3");
   await expect(p.locator("output")).toHaveText("NITRO!");
   await shot("boost");
-  await p.keyboard.up("ShiftLeft");
+  await p.keyboard.up("Numpad3");
   await p.keyboard.down("d");
-  await p.keyboard.down("Space");
+  await p.keyboard.down("Numpad0");
   await p.waitForTimeout(470);
   await shot("smoke");
   await p.keyboard.up("d");
-  await p.keyboard.up("Space");
+  await p.keyboard.up("Numpad0");
   await p.keyboard.up("w");
   await click("Pause");
   await p.waitForTimeout(400);

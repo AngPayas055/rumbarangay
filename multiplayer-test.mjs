@@ -59,7 +59,9 @@ try {
   ]) {
     const list = visitor.getByRole("region", { name: "Public rooms" });
     await expect(list).toContainText("No public rooms");
-    await click(owner, "Public");
+    await expect(
+      owner.getByRole("button", { name: "Public", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
     await click(owner, "Create Room");
     const row = list.getByRole("listitem");
     await expect(row).toContainText(name);
@@ -86,6 +88,7 @@ try {
   console.log(
     "Live public rooms, direct desktop and mobile joins, and closure passed",
   );
+  await click(a, "Private");
   await click(a, "Create Room");
   await expect(a.locator(".online b")).toBeVisible();
   await expect(b.locator(".roomBrowser")).toContainText("No public rooms");
