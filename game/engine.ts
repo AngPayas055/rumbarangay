@@ -24,7 +24,10 @@ export function start(
 ) {
   loadSettings();
   restoreGarage();
-  const engine = new Engine(canvas, true);
+  const engine = new Engine(canvas, canvas.dataset.aa !== "false", {
+    disableWebGL2Support:
+      !!canvas.dataset.context && canvas.dataset.context !== "webgl2",
+  });
   const audio = new GameAudio();
   let recovery: number | undefined;
   engine.onContextLostObservable.add(() => {

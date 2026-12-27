@@ -52,7 +52,17 @@ export default function Game() {
         (type) => {
           for (const options of [{ antialias: true, stencil: true }, {}]) {
             try {
-              if (target.getContext(type, options)) return true;
+              const gl = target.getContext(
+                type,
+                options,
+              ) as WebGLRenderingContext | null;
+              if (gl && !gl.isContextLost()) {
+                target.dataset.context = type;
+                target.dataset.aa = String(
+                  !!gl.getContextAttributes()?.antialias,
+                );
+                return true;
+              }
             } catch {
               /* Try simpler attributes or the next context. */
             }
