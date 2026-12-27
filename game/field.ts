@@ -214,6 +214,8 @@ export class Field {
       .map(({ id, name, color, kart, race, slot, done, dnf }) => ({
         id,
         name,
+        speed: kart.speed,
+        progress: race.course.progress(kart, race.laps.length, race.next),
         color,
         slot,
         x: kart.x,

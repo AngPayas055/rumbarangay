@@ -1,6 +1,6 @@
 # Rumbarangay Garage
 
-Open Garage from the mode picker. Drag across the platform to rotate the kart.
+Choose a kart directly in the multiplayer lobby or open Garage from the lobby or mode picker. Switching karts clears Ready. Drag across the platform to rotate the kart.
 Paint changes save immediately for each model. Select Kart equips the preview
 and returns to the menu. Return to Main Menu leaves the equipped kart unchanged.
 The engine preview uses the existing motor and power samples on the engine bus.
@@ -8,8 +8,7 @@ The engine preview uses the existing motor and power samples on the engine bus.
 ## Tuning
 
 Edit `game/roster.ts` to tune the seven multipliers. Agila retains the original
-physics. Normal top speed scales from 46 m/s. All karts share the 220 km/h
-boost ceiling and the same off-road limits. Nitro efficiency multiplies the
+physics. Normal top speed scales from 46 m/s. Nitro keeps accelerating on pavement until the driver releases boost, brakes or runs out of fuel. Off-road limits still apply. Nitro efficiency multiplies the
 duration of a full tank. Steering affects response and normal turn rate.
 Drift control increases countersteer and reduces speed loss at high slip.
 Weight determines how much each kart moves during kart-to-kart contact.

@@ -85,6 +85,17 @@ test(
       await waitFor(() =>
         rooms.every((_, i) => frames[i]?.cars.length === count),
       );
+      assert.ok(frames.every((f) => f.countdown && !f.tick));
+      host.send("input", {
+        run,
+        seq: 999,
+        input: { gas: true, brake: false, turn: 1, nitro: true, drift: true },
+        reset: true,
+      });
+      await waitFor(() => frames.every((f) => f.tick > 0));
+      assert.ok(
+        frames.every((f) => f.cars.every((c) => !c.ack && !c.kart.speed)),
+      );
       assert.equal(
         new Set(frames[0].cars.map((c) => [c.kart.x, c.kart.z].join())).size,
         count,
@@ -333,6 +344,30 @@ test("same-tick finishes are ranked by crossing time, not grid order", () => {
     { id: "1", nickname: "Driver 1", position: 1, timeMs: 10005 },
     { id: "0", nickname: "Driver 0", position: 2, timeMs: 10025 },
   ]);
+});
+
+test("a held car cannot advance checkpoints or reset and resumes from its exact pose", () => {
+  const game = new Driving(twoDrivers("highland", 1));
+  const [first, second, ...rest] = game.track.gates;
+  approachGate(game, "0", first);
+  game.tick();
+  approachGate(game, "0", second);
+  const car = game.frame.cars.find((c) => c.id === "0")!;
+  game.disconnect("0");
+  const before = { ...car.kart };
+  game.accept("0", { seq: 500, run: 1, reset: true, input: idle });
+  for (let n = 0; n < 60; n++) game.tick();
+  assert.deepEqual(car.kart, before);
+  assert.equal(car.ack, 0);
+  game.resume("0");
+  approachGate(game, "0", game.track.finish);
+  game.tick();
+  assert.equal(game.race.results.length, 0);
+  for (const gate of [second, ...rest, game.track.finish]) {
+    approachGate(game, "0", gate);
+    game.tick();
+  }
+  assert.equal(game.race.results.length, 1);
 });
 
 test("expired seats are DNF, remaining driver can finish and rematch starts clean", () => {

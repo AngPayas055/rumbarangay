@@ -85,6 +85,7 @@ export function start(
     let active: ReturnType<typeof world> | undefined,
       current: Track | undefined;
     const menuColor = new Color4(0.025, 0.08, 0.17, 1);
+    let previousView = "";
     let resultsChanged = false;
     let switching = false;
     let switchStart = 0;
@@ -168,11 +169,14 @@ export function start(
         const delta = race.advance(performance.now());
         if (priorLight !== Math.ceil(race.remaining / 1000)) last = -Infinity;
         const paused = race.phase !== "racing";
-        const controls = network && paused ? idle : input();
+        const controls =
+          network && (paused || network.finished || !network.connected)
+            ? idle
+            : input();
         if (network) {
           network.advance(dt, controls, takeReset() && !paused);
           Object.assign(k, network.local);
-          peers(network.others, k, dt);
+          peers(network.others, network.target?.kart ?? k, dt);
           acc = 0;
         } else if (takeReset() && !paused) {
           if (race.mode !== "practice") {
@@ -226,20 +230,42 @@ export function start(
             field.bots.filter((b) => b.done).length !== finished ||
             Math.floor(field.clock / 500) !== Math.floor(previousClock / 500);
         }
-        rivals(field, k);
+        const bots = race.phase === "finished" ? field?.bots : undefined;
+        const bot =
+          bots?.find((b) => !b.done && b.id === s.watching) ??
+          bots?.find((b) => !b.done);
+        if (bot && bot.id !== s.watching) useHud.setState({ watching: bot.id });
+        const follow = network?.target?.kart ?? bot?.kart;
+        rivals(field, follow ?? k);
         onPose(k);
         const road = ground(k, current),
           { yaw, slope: gradient } = road;
-        draw(
+        const model = draw(
           k,
           paused ? 0 : dt,
           road.y,
           Math.atan(gradient * Math.cos(k.yaw - yaw)),
           paint,
         );
+        model.setEnabled(!follow);
+        const view = bot?.id ?? network?.target?.player.id ?? "";
+        if (view !== previousView) {
+          previousView = view;
+          if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+            canvas.animate([{ opacity: 0.15 }, { opacity: 1 }], {
+              duration: 380,
+              easing: "ease-out",
+            });
+        }
         const impact = paused ? 0 : k.impact;
         k.impact = 0;
 
+        const light = network ? network.latest?.countdown : race.remaining;
+        const elapsed = network
+          ? ((network.latest?.tick || 0) * 1000) / network.lobby.hz
+          : race.mode === "practice"
+            ? 0
+            : race.elapsed;
         audio.update(
           race,
           k,
@@ -249,6 +275,8 @@ export function start(
           road.distance >= current.road,
           current.coastal?.(road.index) ?? false,
           network?.others.values(),
+          network ? light : undefined,
+          network?.finished,
         );
         fx(
           race,
@@ -259,7 +287,26 @@ export function start(
           impact,
           network?.others.values(),
         );
-        camera(k, far, dt, road.y, gradient * Math.cos(k.path - yaw), impact);
+        if (follow) {
+          const surface = ground(follow, current);
+          camera(
+            follow,
+            false,
+            dt,
+            surface.y,
+            surface.slope * Math.cos(follow.path - surface.yaw),
+          );
+        } else
+          camera(
+            k,
+            far,
+            dt,
+            road.y,
+            gradient * Math.cos(k.path - yaw),
+            impact,
+            light,
+            elapsed > 0 ? Math.max(0, 1 - elapsed / 750) ** 2 : 0,
+          );
         scene.render();
         if (performance.now() - last > 65) {
           last = performance.now();

@@ -1,0 +1,77 @@
+# Explicit overlay for provisioned hosts. Never include PostgreSQL in app replacement.
+x-task: &task
+  image: rumbarangay-backend:${RELEASE:-local}
+  profiles: [maintenance]
+  networks: [data]
+  restart: "no"
+  mem_limit: 192m
+  cpus: 0.50
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  read_only: true
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    env_file: .env.production.db/admin.env
+    environment:
+      POSTGRES_DB: rum
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --data-checksums
+    networks: [data]
+    volumes: [pg17:/var/lib/postgresql/data]
+    restart: unless-stopped
+    stop_grace_period: 90s
+    mem_limit: 768m
+    mem_reservation: 256m
+    cpus: 0.75
+    shm_size: 128m
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
+    command:
+      - postgres
+      - -c
+      - max_connections=30
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - effective_cache_size=512MB
+      - -c
+      - work_mem=2MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - autovacuum_max_workers=2
+      - -c
+      - max_parallel_workers_per_gather=0
+      - -c
+      - max_wal_size=512MB
+      - -c
+      - min_wal_size=80MB
+      - -c
+      - idle_in_transaction_session_timeout=60s
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "rum"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  migrate:
+    <<: *task
+    env_file: .env.production.db/migrate.env
+    command: ["node", "dist/backend/migrate.js"]
+  dbcheck:
+    <<: *task
+    env_file: .env.production.db/runtime.env
+    command: ["node", "dist/backend/db-check.js"]
+  backend:
+    environment:
+      ACCOUNTS_ENABLED: "0"
+      RESULT_OUTBOX: /app/backend/outbox
+    volumes:
+      - ./.env.production.db/outbox:/app/backend/outbox
+volumes:
+  pg17: {}
+networks:
+  data:
+    internal: true

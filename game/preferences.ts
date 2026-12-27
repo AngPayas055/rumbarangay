@@ -1,40 +1,19 @@
-import { levelsAI, type Difficulty } from "./driver";
+import { levelsAI } from "./driver";
 import { create } from "zustand";
-export const levels = ["Auto", "Low", "Medium", "High"] as const;
-export const volumes = {
-  master: 75,
-  music: 35,
-  effects: 70,
-  engine: 55,
-  ambience: 35,
-};
-export const toggles = {
-  muted: false,
-  particles: true,
-  shake: true,
-  lines: true,
-  fov: true,
-  environment: true,
-};
-type Options = typeof volumes &
-  typeof toggles & {
-    difficulty: Difficulty;
-    quality: (typeof levels)[number];
-    auto: boolean;
-    showFPS: boolean;
-    showMap: boolean;
-  };
-export const preferences = create<Options>(() => ({
-  ...volumes,
-  ...toggles,
-  quality: "Auto",
-  difficulty: "Normal",
-  auto: false,
-  showFPS: false,
-  showMap: true,
-}));
+import {
+  general,
+  levels,
+  toggles,
+  volumes,
+  type Options,
+} from "../shared/controls";
+export { levels, toggles, volumes };
+export const preferences = create<Options>(() => ({ ...general }));
 const key = "rumbarangay.settings";
+let loaded = false;
 export function loadSettings() {
+  if (loaded) return;
+  loaded = true;
   try {
     const data = JSON.parse(localStorage.getItem(key) || "{}");
     const audio = { ...volumes },
@@ -51,7 +30,7 @@ export function loadSettings() {
         ? data.difficulty
         : "Normal",
       quality: levels.includes(data.quality) ? data.quality : "Auto",
-      auto: data.auto === true,
+      autoGas: data.autoGas !== false,
       showFPS: data.showFPS === true,
       showMap: data.showMap !== false,
     });
@@ -61,6 +40,17 @@ export function loadSettings() {
 }
 export function update(change: Partial<Options>) {
   preferences.setState(change);
+  if (onUpdate) {
+    onUpdate(preferences.getState());
+    return;
+  }
+  saveGuest();
+}
+let onUpdate: ((value: Options) => void) | undefined;
+export function bindSettings(save: (value: Options) => void) {
+  onUpdate = save;
+}
+export function saveGuest() {
   try {
     localStorage.setItem(key, JSON.stringify(preferences.getState()));
   } catch {

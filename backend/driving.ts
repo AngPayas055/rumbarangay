@@ -65,6 +65,7 @@ export class Driving {
     const car = this.frame.cars.find((c) => c.id === id);
     if (
       !car ||
+      this.disconnected.has(id) ||
       !this.remaining.has(id) ||
       m.run !== this.frame.run ||
       m.seq <= car.ack
@@ -78,7 +79,12 @@ export class Driving {
       this.cooldown.set(id, this.frame.tick + this.lobby.hz);
     }
   }
+  private disconnected = new Set<string>();
+  resume(id: string) {
+    this.disconnected.delete(id);
+  }
   disconnect(id: string) {
+    this.disconnected.add(id);
     this.last.delete(id);
     this.resets.delete(id);
   }
@@ -98,7 +104,7 @@ export class Driving {
     const steps = 120 / this.lobby.hz;
     for (const car of f.cars) {
       const entry = this.remaining.get(car.id);
-      if (!entry) continue;
+      if (!entry || this.disconnected.has(car.id)) continue;
       if (f.tick - (this.last.get(car.id) ?? -Infinity) > this.lobby.hz * 0.25)
         car.input = idle;
       car.kart.impact = 0;
@@ -153,9 +159,21 @@ export class Driving {
     const left = this.deadline - startMs - 1000 / this.lobby.hz;
     if (left <= 0) {
       for (const id of this.remaining.keys()) this.retire(id, "Time limit");
+      f.cars = [];
     } else if (this.places || left <= 120000) {
       this.race.secondsLeft = Math.ceil(left / 1000);
     }
+    const distance = (car: (typeof f.cars)[number]) => {
+      const e = this.remaining.get(car.id)!;
+      car.progress = this.track.progress(car.kart, e.laps, e.next);
+      return (
+        e.laps * this.track.length + this.track.validated(car.kart, e.next)
+      );
+    };
+    f.cars
+      .map((car) => ({ car, d: distance(car) }))
+      .sort((a, b) => b.d - a.d)
+      .forEach(({ car }, i) => (car.position = this.places + i + 1));
     f.tick++;
     return f;
   }

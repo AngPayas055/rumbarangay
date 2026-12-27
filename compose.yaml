@@ -48,7 +48,7 @@ services:
       FRONTEND_ORIGINS: https://${FRONTEND_HOST:?Set FRONTEND_HOST}
       TRUST_PROXY: "1"
       TICK_HZ: ${TICK_HZ:-30}
-      GRACE_SECONDS: ${GRACE_SECONDS:-15}
+      GRACE_SECONDS: ${GRACE_SECONDS:-45}
     healthcheck:
       <<: *health
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:2567/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]

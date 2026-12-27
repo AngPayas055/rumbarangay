@@ -43,7 +43,9 @@ async function driver(name, mobile = false) {
   if (mobile) await click(p, "Continue without fullscreen");
   const metadata = await p.request.get(new URL("/version", gameURL).href);
   const { version, build, sha } = await metadata.json();
-  await expect(p.getByText(`v${version} #${build} ${sha}`, { exact: true })).toBeVisible();
+  await expect(
+    p.getByText(`v${version} #${build} ${sha}`, { exact: true }),
+  ).toBeVisible();
   await click(p, "Multiplayer");
   await p.getByLabel("Nickname").fill(name);
   return p;
@@ -51,8 +53,42 @@ async function driver(name, mobile = false) {
 try {
   const a = await driver("Ana", true),
     b = await driver("Ben");
+  for (const [owner, visitor, name, other] of [
+    [a, b, "Ana", "Ben"],
+    [b, a, "Ben", "Ana"],
+  ]) {
+    const list = visitor.getByRole("region", { name: "Public rooms" });
+    await expect(list).toContainText("No public rooms");
+    await click(owner, "Public");
+    await click(owner, "Create Room");
+    const row = list.getByRole("listitem");
+    await expect(row).toContainText(name);
+    await expect(row).toContainText("1/8 drivers · Open");
+    await owner
+      .getByRole("combobox", { name: "Circuit", exact: true })
+      .selectOption("highland");
+    await expect(row).toContainText("Route 955 Highland Circuit");
+    expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
+    await expect(visitor.getByLabel("Room code")).toHaveValue("");
+    await click(visitor, "Join " + name + "'s room");
+    await expect(owner.locator(".driverRow")).toHaveCount(2);
+    await click(visitor, "Leave Room / Main Menu");
+    await click(visitor, "Multiplayer");
+    await visitor.getByLabel("Nickname").fill(other);
+    await expect(row).toContainText(name);
+    await click(owner, "Leave Room / Main Menu");
+    await expect(list).toContainText("No public rooms");
+    await click(owner, "Multiplayer");
+    await owner.getByLabel("Nickname").fill(name);
+  }
+  console.log(
+    "Live public rooms, direct desktop and mobile joins, and closure passed",
+  );
   await click(a, "Create Room");
   await expect(a.locator(".online b")).toBeVisible();
+  await expect(b.locator(".roomBrowser")).toContainText("No public rooms");
   const code = await a.locator(".online b").innerText();
   await a.context().grantPermissions(["clipboard-write", "clipboard-read"]);
   await click(a, "Copy code");
@@ -79,11 +115,29 @@ try {
     }
     console.log("Two drivers connected to the same room over WSS");
   }
-  await expect(b.locator(".online select")).toBeDisabled();
+  await expect(
+    b.getByRole("combobox", { name: "Circuit", exact: true }),
+  ).toBeDisabled();
   await click(b, "Ready");
   await expect(a.locator(".driverRow").last()).toContainText("Ready");
-  await a.locator(".online select").selectOption("highland");
-  await expect(b.locator(".online select")).toHaveValue("highland");
+  const ready = b.locator(".readyToggle");
+  await expect(ready).toHaveAttribute("aria-pressed", "true");
+  const color = await ready.evaluate(
+    (e) => getComputedStyle(e).backgroundColor,
+  );
+  await b.getByRole("combobox", { name: "Choose kart" }).selectOption("Alon");
+  await expect(a.locator(".driverRow").last()).toContainText("Alon");
+  await expect(ready).toHaveAttribute("aria-pressed", "false");
+  expect(
+    await ready.evaluate((e) => getComputedStyle(e).backgroundColor),
+  ).not.toEqual(color);
+  await click(b, "Ready");
+  await a
+    .getByRole("combobox", { name: "Circuit", exact: true })
+    .selectOption("highland");
+  await expect(
+    b.getByRole("combobox", { name: "Circuit", exact: true }),
+  ).toHaveValue("highland");
   await expect(b.locator(".driverRow").last()).toContainText("Waiting");
   await click(b, "Garage");
   await click(b, "Kidlat");
@@ -151,7 +205,9 @@ try {
   await a.getByLabel("Room code").fill(code);
   await click(a, "Join Room");
   await expect(b.locator(".driverRow")).toHaveCount(2);
-  await b.locator(".online select").selectOption(process.env.MAP || "highland");
+  await b
+    .getByRole("combobox", { name: "Circuit", exact: true })
+    .selectOption(process.env.MAP || "highland");
   await click(a, "Ready");
   await click(b, "Ready");
   await click(b, "Prepare race");
@@ -174,11 +230,33 @@ try {
   await a.keyboard.down("w");
   await expect.poll(() => marker(b)).not.toEqual(posB);
   await a.keyboard.up("w");
+  // Keep automatic retries offline until the manual click actually fires.
+  const reconnect = b.getByRole("button", { name: "Reconnect", exact: true });
+  let automaticAttempts = 0;
+  await b.route("**/matchmake/reconnect/**", async (route) => {
+    if (await b.evaluate(() => window.manualReconnect)) return route.continue();
+    automaticAttempts++;
+    await route.abort();
+  });
   await b.evaluate(() => window.lobbySocket.close());
   await expect(b.locator(".netStatus")).toContainText("Reconnecting");
+  const countdown = b.getByRole("timer");
+  await expect(countdown).toHaveText(/^\d+s left to reconnect$/);
+  const initial = await countdown.innerText();
+  await expect(countdown).not.toHaveText(initial);
   await expect(a.locator("[data-peer]")).toHaveCount(0);
+  await expect.poll(() => automaticAttempts).toBeGreaterThan(0);
+  await reconnect.evaluate((button) => {
+    button.addEventListener("click", () => (window.manualReconnect = true), {
+      capture: true,
+      once: true,
+    });
+  });
+  await reconnect.click();
 
   await expect(b.locator(".netStatus")).toContainText("ms", { timeout: 10000 });
+  await b.unroute("**/matchmake/reconnect/**");
+  await expect(countdown).toHaveCount(0);
   await expect(a.locator("[data-peer]")).toHaveCount(1);
   const before = await marker(a);
   await b.keyboard.down("w");
@@ -186,9 +264,18 @@ try {
   await b.keyboard.up("w");
   await click(b, "Pause");
   await click(b, "Main Menu");
+  await expect(a.locator("[data-peer]")).toHaveCount(1);
+  await click(b, "Settings");
+  await click(b, "Done");
+  await click(b, "Return to Race");
+  await expect(b.locator("[data-peer]")).toHaveCount(1);
+  await click(b, "Pause");
+  await click(b, "Main Menu");
+  await click(b, "Leave Room");
   await expect(a.locator("[data-peer]")).toHaveCount(0);
   await click(a, "Pause");
   await click(a, "Main Menu");
+  await click(a, "Leave Room");
   await a.route("**/matchmake/**", (route) => route.abort());
   await click(a, "Multiplayer");
   await a.getByLabel("Nickname").fill("Offline");

@@ -20,6 +20,11 @@ try {
           : { width: 844, height: 390 },
     });
     await p.addInitScript((mode) => {
+      // Manual throttle isolates input leakage from the fullscreen prompt.
+      localStorage.setItem(
+        "rumbarangay.settings",
+        JSON.stringify({ autoGas: false }),
+      );
       if (mode === "standalone")
         Object.defineProperty(navigator, "standalone", { value: true });
       if (mode === "unsupported")
@@ -60,6 +65,14 @@ try {
       await expect(highlight).toBeVisible();
     }
     if (mode !== "enter" && mode !== "reject") {
+      const toggle = p.getByRole("button", { name: "Enter fullscreen" });
+      await expect(toggle).toBeVisible();
+      if (mode === "unsupported") {
+        await toggle.click();
+        await expect(p.locator("nav [role=status]")).toContainText(
+          "Home Screen",
+        );
+      }
       await p.getByRole("button", { name: "Practice", exact: true }).click();
     }
     await expect(p.locator("output")).toHaveText("", { timeout: 12000 });

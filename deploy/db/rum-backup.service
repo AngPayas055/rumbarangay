@@ -1,0 +1,13 @@
+[Unit]
+Description=Encrypted Rumbarangay database and result queue backup
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+UMask=0077
+WorkingDirectory=/home/ubuntu/rumbarangay
+ExecStart=/usr/bin/flock -w 900 .release.lock /usr/bin/bash deploy/db/backup.sh
+TimeoutStartSec=45min
+Nice=10

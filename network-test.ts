@@ -46,7 +46,11 @@ const game = new NetworkDrive(lobby, "local", practice, (channel, data) => {
     });
 });
 const gas = { ...idle, gas: true };
-game.receive(structuredClone({ cars, run: 1, tick: 0 }));
+game.receive(structuredClone({ cars, run: 1, tick: 0, countdown: 3000 }));
+game.advance(0.1, gas, true);
+assert.equal(game.local.speed, 0);
+assert.equal(inputs.length, 0);
+game.receive(structuredClone({ cars, run: 1, tick: 0, countdown: 0 }));
 for (frame = 1; frame <= 180; frame++) {
   while (inputs.length && inputs[0].at <= frame) {
     const { m } = inputs.shift()!;
@@ -90,3 +94,48 @@ game.connected = true;
 game.receive({ cars, run: 1, tick: 93 });
 game.advance(0, idle, false);
 assert.equal(game.local.z, cars[0].kart.z);
+
+const extra = { ...players[1], id: "third", nickname: "third" };
+const live: Lobby = {
+  ...lobby,
+  players: [...players, extra],
+  race: {
+    circuit: "juanico",
+    results: [{ id: "local", nickname: "local", position: 1, timeMs: 300000 }],
+  },
+};
+game.update(live);
+game.interrupt();
+game.connected = true;
+const remaining = [cars[1], gridCar(extra, 2, practice)];
+game.receive({ cars: remaining, run: 1, tick: 9000 });
+const before = inputs.length;
+game.advance(0.1, gas, true);
+assert.equal(game.target?.player.id, "peer");
+game.cycle(1);
+assert.equal(game.target?.player.id, "third");
+game.cycle(-1);
+assert.equal(game.target?.player.id, "peer");
+game.update({
+  ...live,
+  players: live.players.map((p) => ({ ...p, online: p.id !== "peer" })),
+});
+assert.equal(game.target?.player.id, "third");
+game.update(live);
+game.receive({ cars: remaining, run: 1, tick: 9003 });
+game.advance(0.1, gas, true);
+game.update({
+  ...live,
+  race: {
+    ...live.race!,
+    results: [
+      ...live.race!.results,
+      { id: "third", nickname: "third", position: 2, timeMs: 300100 },
+    ],
+  },
+});
+assert.equal(game.target?.player.id, "peer");
+assert.equal(inputs.length, before);
+console.log(
+  "Frozen grid, spectator reconnect, cycling, automatic handoff and no spectator inputs passed",
+);

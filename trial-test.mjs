@@ -17,6 +17,9 @@ try {
     const click = (name) =>
       p.getByRole("button", { name, exact: true }).click();
     if (mobile) await click("Continue without fullscreen");
+    await click("Settings");
+    await p.getByLabel("Auto-accelerate").uncheck();
+    await click("Done");
     await click("Time Trial");
     await expect(p.locator(".lights")).toHaveText("3");
     await expect(p.locator(".minimap circle")).toHaveCount(15);

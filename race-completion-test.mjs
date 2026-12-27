@@ -47,7 +47,8 @@ if (process.argv[2] === "local-server") {
         ...process.env,
         FRONTEND_ORIGINS: url,
         BIND_ADDRESS: "127.0.0.1",
-        PORT: "2567",
+        PORT: process.env.TEST_RACE_PORT || "2567",
+        ACCOUNTS_ENABLED: "0",
         GRACE_SECONDS: "1",
         TICK_HZ: "30",
       },
@@ -91,7 +92,11 @@ if (process.argv[2] === "local-server") {
     await expect(a.getByText("Finished", { exact: true })).toBeVisible({
       timeout: 40000,
     });
-    await expect(b.locator(".netStatus")).toContainText("left");
+    await expect(a.locator(".feed")).toContainText("Ben");
+    await click(a, "Enter fullscreen");
+    await click(a, "Minimize");
+    await expect(a.locator(".onlineResults")).toBeHidden();
+    await click(a, "Show standings");
     for (const page of [a, b]) {
       await expect(page.getByText("Race results", { exact: true })).toBeVisible(
         { timeout: 15000 },
@@ -108,6 +113,7 @@ if (process.argv[2] === "local-server") {
         );
       }
     }
+    await click(a, "Exit fullscreen");
     await click(a, "Ready for rematch");
     await click(b, "Back to lobby");
     await expect(b.locator(".online b")).toHaveText(code);

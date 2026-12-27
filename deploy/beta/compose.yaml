@@ -1,0 +1,115 @@
+name: rumbarangay-beta
+x-base: &base
+  restart: "no"
+  cpu_shares: 128
+  pids_limit: 128
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: json-file
+    options: {max-size: 3m, max-file: "2"}
+x-node: &node
+  <<: *base
+  cap_drop: [ALL]
+  mem_limit: 384m
+  memswap_limit: 384m
+  environment: &runtime
+    NODE_OPTIONS: --max-old-space-size=224
+x-check: &check
+  interval: 10s
+  timeout: 4s
+  retries: 6
+services:
+  beta-web:
+    <<: *node
+    image: rum-beta-web:${BETA_TAG:?immutable beta tag required}
+    pull_policy: never
+    cpus: 0.15
+    mem_limit: 256m
+    memswap_limit: 256m
+    networks: [ingress]
+    healthcheck:
+      <<: *check
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1))"]
+  beta-gate:
+    <<: *node
+    image: rum-beta-rooms:${BETA_TAG:?immutable beta tag required}
+    pull_policy: never
+    command: [node, gate.cjs]
+    networks: [ingress, mail]
+    read_only: true
+    cpus: 0.05
+    mem_limit: 128m
+    memswap_limit: 128m
+    volumes:
+      - ./gate.cjs:/app/backend/gate.cjs:ro
+      - ./private/testers.json:/testers.json:ro
+    healthcheck:
+      <<: *check
+      interval: 30s
+      timeout: 12s
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:8080/check',r=>process.exit(r.statusCode===401?0:1))"]
+  beta-rooms:
+    <<: *node
+    image: rum-beta-rooms:${BETA_TAG:?immutable beta tag required}
+    pull_policy: never
+    cpus: 0.40
+    stop_grace_period: 40s
+    networks: [ingress, data, mail]
+    volumes: [outbox:/app/backend/outbox]
+    env_file: ./private/runtime.env
+    environment:
+      <<: *runtime
+      FRONTEND_ORIGINS: https://beta.rumbarangay.com
+      TRUST_PROXY: "1"
+      UV_THREADPOOL_SIZE: "2"
+      GRACE_SECONDS: "60"
+      ACCOUNTS_ENABLED: "1"
+      RESULT_OUTBOX: /app/backend/outbox
+      SMTP_URL: smtp://beta-mail:1025
+      MAIL_FROM: RUMBARANGAY BETA <noreply@beta.invalid>
+    healthcheck:
+      <<: *check
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:2567/health').then(r=>process.exit(r.ok?0:1))"]
+  beta-db:
+    <<: *base
+    image: postgres:17-alpine
+    networks: [data]
+    volumes: [pg17:/var/lib/postgresql/data]
+    env_file: ./private/admin.env
+    environment:
+      POSTGRES_DB: rum_beta
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --data-checksums
+    cpus: 0.15
+    mem_limit: 384m
+    memswap_limit: 384m
+    stop_grace_period: 90s
+    command: [postgres, -c, max_connections=20, -c, shared_buffers=64MB, -c, work_mem=1MB, -c, maintenance_work_mem=16MB, -c, max_parallel_workers_per_gather=0, -c, max_wal_size=256MB]
+    healthcheck:
+      <<: *check
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "rum_beta"]
+  beta-mail:
+    <<: *base
+    image: axllent/mailpit:v1.27
+    networks: [mail]
+    environment:
+      MP_MAX_MESSAGES: "50"
+      MP_DISABLE_VERSION_CHECK: "true"
+    cpus: 0.05
+    mem_limit: 128m
+    memswap_limit: 128m
+  beta-migrate:
+    <<: *node
+    profiles: [maintenance]
+    image: rum-beta-rooms:${BETA_TAG:?immutable beta tag required}
+    pull_policy: never
+    networks: [data]
+    env_file: ./private/migrate.env
+    command: [node, dist/backend/migrate.js]
+    cpus: 0.40
+networks:
+  ingress: {internal: true}
+  data: {internal: true}
+  mail: {internal: true}
+volumes:
+  pg17: {}
+  outbox: {}

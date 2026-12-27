@@ -1,3 +1,6 @@
+import { rules } from "../game/gates";
+import { validSeats, type Identity } from "./accounts";
+import { startRecording } from "./history";
 import { Driving, controls } from "./driving";
 import { Room, type Client } from "@colyseus/core";
 import { randomInt } from "node:crypto";
@@ -7,6 +10,7 @@ import {
   alphabet,
   canPrepare,
   type Lobby,
+  type PublicRoom,
   type Guest,
   type Command,
 } from "../shared/lobby";
@@ -55,6 +59,12 @@ const command: z.ZodType<Command> = z.union([
     })
     .strict(),
 ]);
+// One live race per account on this single Colyseus process. The session
+// cookie survives a browser restart, while seat credentials stay in the room.
+const racing = new Map<string, RaceRoom>();
+export function recoveryFor(identity: Identity) {
+  return racing.get(identity.playerId)?.recovery(identity);
+}
 const active = new Set<string>();
 function allocate() {
   let code: string;
@@ -67,17 +77,35 @@ function allocate() {
   active.add(code);
   return code;
 }
-export class PrivateRoom extends Room {
+// Only publish display fields. Account identities and private codes stay in the room.
+const listings = new Map<string, PublicRoom>();
+const subscribers = new Set<(data: string) => void>();
+function notifyBrowser() {
+  if (!subscribers.size) return;
+  const data = JSON.stringify([...listings.values()]);
+  for (const send of subscribers) send(data);
+}
+export function watchRooms(send: (data: string) => void) {
+  send(JSON.stringify([...listings.values()]));
+  subscribers.add(send);
+  return () => subscribers.delete(send);
+}
+
+export class RaceRoom extends Room {
   maxClients = 8;
   private lobby!: Lobby;
   private limits = new WeakMap<Client, { until: number; count: number }>();
   private drive?: Driving;
+  private members = new Map<string, Identity>();
+  private record?: ReturnType<typeof startRecording>;
   private timer?: ReturnType<typeof setInterval>;
   private traffic = new WeakMap<Client, { until: number; count: number }>();
   onCreate({ grace, hz }: { grace: number; hz: number }) {
     this.roomId = allocate();
-    this.setPrivate(true);
+    const isPublic = this.roomName === "public";
+    this.setPrivate(!isPublic);
     this.lobby = {
+      isPublic,
       code: this.roomId,
       players: [],
       host: "",
@@ -102,7 +130,7 @@ export class PrivateRoom extends Room {
             client.send("pong", data);
           return;
         }
-        if (!this.lobby.driving) return;
+        if (!this.lobby.driving || this.drive?.frame.countdown) return;
         const result = controls.safeParse(data);
         if (result.success) this.drive?.accept(client.sessionId, result.data);
         return;
@@ -126,8 +154,89 @@ export class PrivateRoom extends Room {
         client.send("notice", "That change is unavailable.");
     });
   }
+  private waiting = new Map<
+    string,
+    { id: string; until: number; run: number; abandon: () => void }
+  >();
+  recovery(identity: Identity) {
+    for (const [token, seat] of this.waiting) {
+      const account = this.members.get(seat.id);
+      if (
+        account?.playerId === identity.playerId &&
+        account.digest === identity.digest &&
+        seat.until > Date.now() &&
+        this.lobby.driving &&
+        seat.run === this.lobby.run &&
+        !this.lobby.race?.results.some((r) => r.id === seat.id)
+      ) {
+        return {
+          code: this.roomId,
+          run: seat.run,
+          token: this.roomId + ":" + token,
+          abandon: seat.abandon,
+        };
+      }
+    }
+  }
+  private releaseAccounts() {
+    for (const { playerId } of this.members.values())
+      if (racing.get(playerId) === this) racing.delete(playerId);
+  }
+  async permitsReturn(
+    token: string,
+    resolve: () => Promise<Identity | undefined>,
+  ) {
+    const seat = this.waiting.get(token);
+    if (!seat) return false;
+    const account = this.members.get(seat.id);
+    const identity = account && (await resolve());
+    return (
+      (!account ||
+        (identity?.digest === account.digest &&
+          identity.playerId === account.playerId)) &&
+      this.waiting.get(token) === seat &&
+      Date.now() < seat.until
+    );
+  }
   private publish() {
-    this.broadcast("lobby", this.lobby);
+    const s = this.lobby;
+    this.broadcast("lobby", s);
+    if (!s.isPublic) return;
+    const host = s.players.find((p) => p.id === s.host);
+    if (!host) {
+      if (listings.delete(s.code)) notifyBrowser();
+      return;
+    }
+    const entry: PublicRoom = {
+      code: s.code,
+      host: host.nickname,
+      circuit: s.circuit,
+      players: s.players.length,
+      capacity: this.maxClients,
+      status: s.driving
+        ? "Racing"
+        : s.preparing
+          ? "Preparing"
+          : !host.online
+            ? "Reconnecting"
+            : s.players.length >= this.maxClients
+              ? "Full"
+              : "Open",
+    };
+    if (JSON.stringify(listings.get(s.code)) === JSON.stringify(entry)) return;
+    listings.set(s.code, entry);
+    notifyBrowser();
+  }
+  canJoin() {
+    const s = this.lobby;
+    return (
+      !this.locked &&
+      !this.hasReachedMaxClients() &&
+      !s.preparing &&
+      !s.driving &&
+      s.players.length < this.maxClients &&
+      (!s.isPublic || s.players.some((p) => p.id === s.host && p.online))
+    );
   }
   private apply(c: Client, m: Command) {
     const s = this.lobby,
@@ -145,9 +254,10 @@ export class PrivateRoom extends Room {
         this.cancel();
         this.broadcast("notice", "A circuit failed to load. Try again.");
       } else {
+        if (drive.loaded.has(p.id)) return true;
         drive.loaded.add(p.id);
         s.loaded = drive.loaded.size;
-        if (s.loaded === s.players.length) this.startDriving(drive);
+        if (s.loaded === s.players.length) void this.authorizeStart(drive);
       }
       this.publish();
       return true;
@@ -187,16 +297,47 @@ export class PrivateRoom extends Room {
     this.publish();
     return true;
   }
+  private async authorizeStart(drive: Driving) {
+    if (this.members.size) {
+      const valid = await validSeats([...this.members.values()]).catch(
+        () => false,
+      );
+      if (this.drive !== drive) return;
+      if (
+        !valid ||
+        [...this.members.values()].some((m) => racing.has(m.playerId))
+      ) {
+        this.cancel();
+        this.broadcast(
+          "notice",
+          "Account check failed. Rejoin after signing in or play as a guest.",
+        );
+        this.publish();
+        return;
+      }
+    }
+    for (const m of this.members.values()) racing.set(m.playerId, this);
+    this.record = startRecording(this.lobby, this.members);
+    this.startDriving(drive);
+    if (this.members.size) this.publish();
+  }
   private startDriving(drive: Driving) {
     this.lobby.driving = true;
     this.lobby.race = drive.race;
     void this.lock();
     const interval = 1000 / this.lobby.hz;
     // Keep the room clock running for lobby timers between races.
-    const started = performance.now();
+    drive.frame.countdown = rules.countdownMs;
+    const started = performance.now() + rules.countdownMs;
     let simulated = 0;
     this.timer = setInterval(() => {
       const now = performance.now() - started;
+      if (now < 0) {
+        drive.frame.countdown = Math.ceil(-now);
+        this.broadcast("frame", drive.frame);
+        return;
+      }
+      drive.frame.countdown = 0;
       // Bound physics catch-up without discarding time from the race clock.
       simulated = Math.max(simulated, now - interval * 5);
       if (now - simulated < interval) return;
@@ -217,10 +358,15 @@ export class PrivateRoom extends Room {
     }, Math.floor(interval));
   }
   private finish() {
+    this.releaseAccounts();
     clearInterval(this.timer);
     this.timer = undefined;
     this.lobby.driving = false;
-    if (this.lobby.race) delete this.lobby.race.secondsLeft;
+    if (this.lobby.race) {
+      delete this.lobby.race.secondsLeft;
+      this.record?.(this.lobby.race.results);
+    }
+    this.record = undefined;
     this.lobby.players.forEach((p) => (p.ready = false));
     this.cancel();
   }
@@ -228,11 +374,23 @@ export class PrivateRoom extends Room {
     this.drive = undefined;
     this.lobby.loaded = 0;
     this.lobby.preparing = false;
-    if (this.lobby.players.length < this.maxClients) void this.unlock();
+    void this.unlock();
   }
-  onJoin(c: Client, { player }: { player: Guest }) {
+  onJoin(
+    c: Client,
+    { player, identity }: { player: Guest; identity?: Identity },
+  ) {
     const s = this.lobby;
-    if (s.preparing) throw Error("Preparing");
+    if (s.preparing || s.driving || s.players.length >= this.maxClients)
+      throw Error("Room full or preparing");
+    if (identity) {
+      if (
+        racing.has(identity.playerId) ||
+        [...this.members.values()].some((m) => m.playerId === identity.playerId)
+      )
+        throw Error("Player already joined");
+      this.members.set(c.sessionId, identity);
+    }
     s.host ||= c.sessionId;
     s.players.push({ ...player, id: c.sessionId, online: true, ready: false });
     this.publish();
@@ -246,15 +404,31 @@ export class PrivateRoom extends Room {
     if (s.preparing && !s.driving) this.cancel();
     if (!consented) {
       this.publish();
+      // Colyseus rotates c.reconnectionToken on successful return.
+      const token = c.reconnectionToken;
+      const hold = this.allowReconnection(c, s.grace);
+      this.waiting.set(token, {
+        abandon: () => hold.reject(),
+        id: p.id,
+        run: s.run,
+        until: Date.now() + s.grace * 1000,
+      });
       try {
-        await this.allowReconnection(c, s.grace);
+        await hold;
+        this.drive?.resume(p.id);
         p.online = true;
         this.publish();
         return;
       } catch {
         /* Seat expired. */
+      } finally {
+        this.waiting.delete(token);
       }
     }
+    const account = this.members.get(p.id);
+    if (account && racing.get(account.playerId) === this)
+      racing.delete(account.playerId);
+    this.members.delete(p.id);
     this.drive?.remove(p.id);
     s.players = s.players.filter((other) => other !== p);
     if (s.host === p.id)
@@ -263,7 +437,9 @@ export class PrivateRoom extends Room {
     this.publish();
   }
   onDispose() {
+    this.releaseAccounts();
     clearInterval(this.timer);
     active.delete(this.roomId);
+    if (listings.delete(this.roomId)) notifyBrowser();
   }
 }

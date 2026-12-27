@@ -111,6 +111,7 @@ export function session(k: Kart) {
     );
     saved = true;
     useHud.setState({
+      watching: "",
       playing: !!mode,
       paused: false,
       kart: { ...k },

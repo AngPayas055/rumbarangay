@@ -18,6 +18,7 @@ try {
   await p.getByRole("button", { name: "Continue without fullscreen" }).click();
   await p.getByRole("button", { name: "Practice", exact: true }).click();
   await ready();
+  await expect(p.locator("section b")).toHaveText(/[1-9]/);
   const c = await p.context().newCDPSession(p);
   const manifest = await c.send("Page.getAppManifest");
   expect(manifest.errors).toEqual([]);
@@ -43,6 +44,7 @@ try {
   ]) {
     await size(w, h);
     await expect(p.locator(".pad")).toHaveCount(6);
+    expect((await p.locator(".minimap").boundingBox()).x).toBeLessThan(w * 0.1);
     await expect(p.locator(".minimap")).toBeVisible();
     expect(
       await p.evaluate(() => {
@@ -83,6 +85,12 @@ try {
   };
   const touch = (type, ...touchPoints) =>
     c.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const held = await Promise.all(
+    [0, 3, 4, 5].map(async (n, i) => ({ ...(await point(n)), id: i + 1 })),
+  );
+  await touch("touchStart", ...held);
+  await expect(p.locator("[data-held]")).toHaveCount(4);
+  await touch("touchEnd");
   await touch("touchStart", await point(0));
   await touch("touchMove", await point(1));
   await expect(p.locator(".p1")).toHaveAttribute("data-held", "");

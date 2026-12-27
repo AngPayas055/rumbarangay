@@ -1,10 +1,19 @@
 ﻿import type { Model, Paint } from "../game/roster";
+export const defaultGraceSeconds = 60;
 export const tracks = {
   juanico: "San Juanico Circuit",
   marilaque: "Marilaque Mountain Circuit",
   highland: "Route 955 Highland Circuit",
 } as const;
 export type Circuit = keyof typeof tracks;
+export type PublicRoom = {
+  code: string;
+  host: string;
+  circuit: Circuit;
+  players: number;
+  capacity: number;
+  status: "Open" | "Full" | "Preparing" | "Racing" | "Reconnecting";
+};
 export const alphabet = "ACDEFGHJKMNPQRTUVWXY34679";
 export const codePattern = new RegExp("^[" + alphabet + "]{6}$");
 export type Kart = { model: Model; paint: Paint };
@@ -19,6 +28,7 @@ export type OnlineRace = {
   secondsLeft?: number;
 };
 export type Lobby = {
+  isPublic?: boolean;
   race?: OnlineRace;
   code: string;
   players: Player[];
