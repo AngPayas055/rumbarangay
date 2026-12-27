@@ -1,0 +1,26 @@
+name: Beta Docker rollback rehearsal
+on:
+  push:
+    branches: [beta-staging]
+    paths:
+      - .github/workflows/beta-rehearsal.yml
+      - deploy/beta/pipeline/rehearse.sh
+      - deploy/beta/pipeline/candidate.sha
+      - deploy/beta/pipeline/previous.sha
+permissions:
+  contents: read
+jobs:
+  rehearse:
+    if: github.repository == 'AngPayas055/rumbarangay' && github.ref == 'refs/heads/beta-staging'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: bash deploy/beta/pipeline/rehearse.sh rehearsal
