@@ -125,7 +125,9 @@ const browser = await chromium.launch({
 });
 try {
   async function open(name, password, remember) {
-    const p = await browser.newPage({ viewport: { width: 1200, height: 750 } });
+    // Each tester opens the inbox in a second tab in their own browser context.
+    const context = await browser.newContext({ viewport: { width: 1200, height: 750 } });
+    const p = await context.newPage();
     p.setDefaultTimeout(20000);
     await p.goto(origin);
     const enter = async (pw) => {
@@ -303,6 +305,8 @@ try {
   await post("logout", {}, 200, b);
   await post("logout");
   console.log("Isolated tester inboxes and reset link passed");
+  // Direct API logout does not update the already mounted game menu.
+  await Promise.all([a.reload(), b.reload()]);
   const click = (page, name) =>
     page.getByRole("button", { name, exact: true }).click();
   for (const [page, name] of [
