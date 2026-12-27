@@ -126,7 +126,9 @@ const browser = await chromium.launch({
 try {
   async function open(name, password, remember) {
     // Each tester opens the inbox in a second tab in their own browser context.
-    const context = await browser.newContext({ viewport: { width: 1200, height: 750 } });
+    const context = await browser.newContext({
+      viewport: { width: 1200, height: 750 },
+    });
     const p = await context.newPage();
     p.setDefaultTimeout(20000);
     await p.goto(origin);
@@ -232,11 +234,18 @@ try {
         assert(/^[\w-]{43}$/.test(token));
         const otherEmail = i === 0 ? second.email : email;
         assert(!html.includes(otherEmail));
-        // The inbox CSP blocks scripted requests. Navigate to exercise the server check.
-        const override = await inbox.goto(
-          origin + "/beta/inbox?email=" + encodeURIComponent(otherEmail),
+        // Test the server separately from the inbox's restrictive browser CSP.
+        const session = (await p.context().cookies()).find(
+          (c) => c.name === "__Host-rum_beta",
         );
-        assert.equal(override.status(), 403);
+        assert.equal(await probe("/beta/inbox", session.value), 200);
+        assert.equal(
+          await probe(
+            "/beta/inbox?email=" + encodeURIComponent(otherEmail),
+            session.value,
+          ),
+          403,
+        );
         await inbox.close();
         return { html, token };
       }),
