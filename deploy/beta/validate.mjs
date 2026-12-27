@@ -267,10 +267,11 @@ try {
   await a.locator('input[name="login"]').fill(username);
   await a.locator('input[name="password"]').fill("wrong");
   await a.locator(".accountSubmit").click();
-  await expect(a.getByRole("alert")).toContainText(
+  const loginAlert = a.getByRole("dialog", { name: "Player account" }).getByRole("alert");
+  await expect(loginAlert).toContainText(
     "Incorrect username, email or password",
   );
-  await expect(a.getByRole("alert")).toBeInViewport();
+  await expect(loginAlert).toBeInViewport();
   await expect(a.getByRole("link", { name: /My beta emails/ })).toBeVisible();
   await a.locator(".dismissAccount").click();
   console.log("In-game login error visible");
