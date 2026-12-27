@@ -253,6 +253,7 @@ function Chat({
     [notice, say] = useState(""),
     [sending, busy] = useState(false),
     [more, show] = useState(false);
+  const paged = useRef(false);
   async function load(n: string, before?: string) {
     try {
       const r = await request("social", { op: "chat", name: n, before });
@@ -261,9 +262,9 @@ function Chat({
         set([]);
         return;
       }
-      if (before) show(r.messages.length === 40);
+      if (before) paged.current = true;
+      if (before || !paged.current) show(r.messages.length === 40);
       set((old) => {
-        if (!old.length) show(r.messages.length === 40);
         return [
           ...new Map<string, Message>(
             [...old, ...r.messages].map((m) => [m.id, m]),

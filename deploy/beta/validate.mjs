@@ -57,7 +57,7 @@ const versions = docker(
   "-Atc",
   "select name from schema_versions order by name",
 );
-assert(versions.includes("003_controls.sql"));
+assert(versions.includes("006_moderation.sql"));
 console.log(
   "Migrations, private networks, volumes, ports and cgroup limits passed",
 );
@@ -267,7 +267,9 @@ try {
   await a.locator('input[name="login"]').fill(username);
   await a.locator('input[name="password"]').fill("wrong");
   await a.locator(".accountSubmit").click();
-  const loginAlert = a.getByRole("dialog", { name: "Player account" }).getByRole("alert");
+  const loginAlert = a
+    .getByRole("dialog", { name: "Player account" })
+    .getByRole("alert");
   await expect(loginAlert).toContainText(
     "Incorrect username, email or password",
   );
@@ -308,6 +310,31 @@ try {
   assert.equal((await post("me", {}, 200, b)).profile, null);
   assert.equal((await post("me")).profile.username, username);
   await post("login", { login: second.username, password: otherNext }, 200, b);
+  const social = (page, op, name, extra = {}) =>
+    post("social", { op, name, ...extra }, 200, page);
+  await post("admin", { op: "dashboard" }, 403);
+  assert.ok((await social(a, "request", second.username)).ok);
+  assert.ok((await social(b, "accept", username)).ok);
+  assert.ok(
+    (await social(a, "send", second.username, { body: "Beta test" })).ok,
+  );
+  assert.equal((await social(b, "list")).friends[0].unread, 1);
+  const conversation = await social(b, "chat", username);
+  assert.equal(conversation.messages.length, 1);
+  assert.ok(
+    (
+      await social(b, "report", username, {
+        message: conversation.messages[0].id,
+        reason: "Spam",
+      })
+    ).ok,
+  );
+  assert.ok((await social(b, "block", username)).ok);
+  assert.ok((await social(a, "chat", second.username)).error);
+  assert.ok((await social(a, "request", second.username)).error);
+  console.log(
+    "Private messages, reports, unread state, block and staff denial passed",
+  );
   await post("logout", {}, 200, b);
   await post("logout");
   console.log("Isolated tester inboxes and reset link passed");
@@ -331,7 +358,9 @@ try {
     await click(page, "Multiplayer");
     await page.getByLabel("Nickname").fill(name);
   }
-  await click(a, "Public");
+  await expect(
+    a.getByRole("button", { name: "Public", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await click(a, "Create Room");
   await click(b, "Join Ana's room");
   for (const p of [a, b]) {

@@ -90,3 +90,24 @@
 .crewHistory button {
   font-size: 12px;
 }
+
+.crewShade .crew,
+.crew section,
+.crew button {
+  position: static;
+  inset: auto;
+  transform: none;
+  letter-spacing: normal;
+  touch-action: manipulation;
+}
+.crew section {
+  width: 100%;
+  padding: 8px;
+}
+.crewShade .crew {
+  font: 600 15px Arial;
+  touch-action: pan-y;
+}
+.crew .crewHistory small {
+  letter-spacing: normal;
+}
