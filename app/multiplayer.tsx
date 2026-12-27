@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useAccount, lobbyEndpoint } from "./accounts";
+import { useAccount, lobbyEndpoint, request } from "./accounts";
 import type { Room } from "colyseus.js";
 import { NetworkDrive, useNetwork } from "../game/network";
 import { circuits, loadTrack } from "../game/catalog";
@@ -83,6 +83,70 @@ function RoomBrowser({ join }: { join: (code: string) => void }) {
     </div>
   );
 }
+// Offline retirements store only a short-lived dismissal, never a seat token.
+const retirementKey = "rumbarangay.retired";
+function retire(code: string, run: number, username: string) {
+  try {
+    localStorage.setItem(
+      retirementKey,
+      JSON.stringify({ username, code, run, until: Date.now() + 120000 }),
+    );
+  } catch {}
+  void request("recovery", { code, abandonRun: run, username }).catch(() => {});
+}
+function retired(code: string, run: number, username: string) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(retirementKey) ?? "null");
+    if (saved && saved.until <= Date.now())
+      localStorage.removeItem(retirementKey);
+    return (
+      saved?.until > Date.now() &&
+      saved.username === username &&
+      saved.code === code &&
+      saved.run === run
+    );
+  } catch {
+    return false;
+  }
+}
+export function Rejoin({ join }: { join: (code: string) => void }) {
+  const username = useAccount((s) => s.profile?.username);
+  const [seat, setSeat] = useState<{ code: string; username: string }>();
+  useEffect(() => {
+    if (!username) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    let checks = 0;
+    async function check() {
+      const data = await request("recovery").catch(() => null);
+      if (!active || !username) return;
+      const code = data?.code;
+      if (code && retired(code, data.run, username)) {
+        setSeat(undefined);
+        void request("recovery", {
+          code,
+          abandonRun: data.run,
+          username,
+        }).catch(() => {});
+        return;
+      }
+      setSeat(code && codePattern.test(code) ? { code, username } : undefined);
+      // Allow for the previous socket's heartbeat timeout on a fast refresh.
+      if (code || ++checks < 5) timer = setTimeout(check, 2000);
+    }
+    void check();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [username]);
+  return seat && seat.username === username ? (
+    <button className="go" onClick={() => join(seat.code)}>
+      Rejoin Race
+    </button>
+  ) : null;
+}
+
 export function Multiplayer({ close }: { close: () => void }) {
   const [visibility, setVisibility] = useState<"private" | "public">("private");
   const particles = preferences((s) => s.particles);
@@ -158,13 +222,23 @@ export function Multiplayer({ close }: { close: () => void }) {
         choose("practice", track);
       })
       .catch(() => {
-        if (!controller.signal.aborted) send({ type: "failed", run });
+        if (controller.signal.aborted) return;
+        if (latest.current?.driving) {
+          session.current?.room?.connection.close();
+          setNote("Track load failed. Refresh to rejoin.");
+        } else send({ type: "failed", run });
       });
     return () => controller.abort();
   }, [run, circuit, id]);
-  async function connect(roomCode?: string) {
+  const resumeCode = useNetwork((s) => s.resumeCode);
+  useEffect(() => {
+    if (resumeCode && player) void connect(resumeCode, true);
+    // Only process the initial main-menu choice on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  async function connect(roomCode?: string, resume = false) {
     if (session.current) return;
-    if (!signed && !name.trim()) return setNote("Enter a nickname.");
+    if (!resume && !signed && !name.trim()) return setNote("Enter a nickname.");
     if (roomCode !== undefined && !codePattern.test(roomCode))
       return setNote("Check the six-character room code.");
     const current: Session = { active: true, grace: defaultGraceSeconds };
@@ -300,7 +374,16 @@ export function Multiplayer({ close }: { close: () => void }) {
           }
         });
         send({ type: "sync" });
-        if (!latest.current?.preparing) send({ type: "kart", kart: kart() });
+        if (!resume && !latest.current?.preparing)
+          send({ type: "kart", kart: kart() });
+      }
+      if (resume) {
+        const saved = await request("recovery", { code: roomCode });
+        if (!current.active) return;
+        if (!saved.token || saved.code !== roomCode)
+          return fail("Race ended, already joined or recovery expired.");
+        attach(await client.reconnect(saved.token));
+        return;
       }
       const guest = signed
         ? { account: true, kart: kart() }
@@ -342,6 +425,8 @@ export function Multiplayer({ close }: { close: () => void }) {
         </button>
         <button
           onClick={() => {
+            if (signed && state?.driving)
+              retire(code, state.run, player!.username);
             stopDrive();
             leave();
             close();
@@ -511,6 +596,9 @@ export function Multiplayer({ close }: { close: () => void }) {
           {status !== "Disconnected" && <strong role="status">{status}</strong>}
         </div>
         <h1>Multiplayer</h1>
+        {signed && status === "Disconnected" && (
+          <Rejoin join={(code) => void connect(code, true)} />
+        )}
         {state ? (
           <>
             <div className="lobbyBar">

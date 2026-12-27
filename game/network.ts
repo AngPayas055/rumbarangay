@@ -15,10 +15,11 @@ import { step } from "./physics";
 export type Remote = { player: Player; kart: Kart; input: Input };
 export const useNetwork = create(() => ({
   open: false,
+  resumeCode: "",
   drive: undefined as NetworkDrive | undefined,
 }));
 export function closeOnline() {
-  useNetwork.setState({ open: false, drive: undefined });
+  useNetwork.setState({ open: false, drive: undefined, resumeCode: "" });
 }
 
 export class NetworkDrive {
@@ -114,6 +115,7 @@ export class NetworkDrive {
     if (restart) {
       this.frames = [];
       this.pending = [];
+      if (me) this.seq = Math.max(this.seq, me.ack);
       this.cursor = frame.tick - Math.max(2, this.lobby.hz * 0.1);
       this.substep = 0;
     }

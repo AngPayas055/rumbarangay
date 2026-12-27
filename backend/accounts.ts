@@ -164,6 +164,11 @@ export async function accountRequest(
   req: IncomingMessage,
   res: ServerResponse,
   ip: string,
+  recovery: (
+    identity: Identity,
+  ) =>
+    | { code: string; run: number; token: string; abandon: () => void }
+    | undefined,
 ) {
   res.setHeader("Cache-Control", "private, no-store");
   function reply(status: number, body: unknown) {
@@ -182,7 +187,9 @@ export async function accountRequest(
   )
     return fail(403, "Invalid request.");
   const limited = () => fail(429, "Too many attempts. Try again in a minute.");
-  if (!allowed("ip:" + ip, 60)) return limited();
+  // Polling for a held seat must never exhaust the login/logout budget.
+  if (!allowed((action === "recovery" ? "recovery:" : "ip:") + ip, 60))
+    return limited();
   if (busy >= 6) return fail(503, "Account service busy. Try again shortly.");
   busy++;
   try {
@@ -193,6 +200,30 @@ export async function accountRequest(
       if (text.length > 4096) return fail(413, "Request too large.");
     }
     const data: unknown = JSON.parse(text);
+    if (action === "recovery") {
+      const query = z
+        .object({
+          code: z.string().length(6).optional(),
+          username: z.string().optional(),
+          abandonRun: z.number().int().positive().optional(),
+        })
+        .strict()
+        .parse(data);
+      const identity = await identify(req);
+      const seat = identity && recovery(identity);
+      if (!seat) return reply(200, {});
+      const { code, run, token } = seat;
+      if (query.abandonRun !== undefined) {
+        if (
+          query.username === identity?.username &&
+          query.code === code &&
+          query.abandonRun === run
+        )
+          seat.abandon();
+        return reply(200, {});
+      }
+      return reply(200, query.code === code ? { code, token } : { code, run });
+    }
     if (action === "me") {
       const player = await current(req);
       return reply(200, {

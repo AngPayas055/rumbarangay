@@ -121,11 +121,13 @@ export default function Game() {
       className={"game fixed inset-0 select-none " + (touch ? "mobile" : "")}
     >
       <canvas className="w-full h-full" ref={canvas} />
-      <div
-        className="hud tools"
-        hidden={portrait || ((!playing || paused) && !recommend) || recovering}
-      >
-        <Toolbar touch={touch} />
+      <div className="hud tools" hidden={portrait || recovering}>
+        <Toolbar
+          touch={touch}
+          driving={
+            playing && !paused && !drive?.finished && phase !== "selection"
+          }
+        />
       </div>
       {online && <Multiplayer close={closeOnline} />}
       {portrait ? (

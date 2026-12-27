@@ -65,6 +65,14 @@ try {
       await expect(highlight).toBeVisible();
     }
     if (mode !== "enter" && mode !== "reject") {
+      const toggle = p.getByRole("button", { name: "Enter fullscreen" });
+      await expect(toggle).toBeVisible();
+      if (mode === "unsupported") {
+        await toggle.click();
+        await expect(p.locator("nav [role=status]")).toContainText(
+          "Home Screen",
+        );
+      }
       await p.getByRole("button", { name: "Practice", exact: true }).click();
     }
     await expect(p.locator("output")).toHaveText("", { timeout: 12000 });

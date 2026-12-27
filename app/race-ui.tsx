@@ -1,4 +1,4 @@
-import { Feed } from "./multiplayer";
+import { Feed, Rejoin } from "./multiplayer";
 import { useHud } from "../game/input";
 import { AccountButton } from "./accounts";
 import build from "../build-info.json";
@@ -125,6 +125,11 @@ export function ModeSelection({ settings }: { settings: () => void }) {
         </div>
         <div className="circuitTitle">
           <small>CHOOSE CIRCUIT</small>
+          <Rejoin
+            join={(resumeCode) =>
+              useNetwork.setState({ open: true, resumeCode })
+            }
+          />
           <button onClick={settings}>Settings</button>
           <button
             aria-pressed={rules === training}

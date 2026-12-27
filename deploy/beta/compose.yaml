@@ -62,7 +62,7 @@ services:
       FRONTEND_ORIGINS: https://beta.rumbarangay.com
       TRUST_PROXY: "1"
       UV_THREADPOOL_SIZE: "2"
-      GRACE_SECONDS: "45"
+      GRACE_SECONDS: "60"
       ACCOUNTS_ENABLED: "1"
       RESULT_OUTBOX: /app/backend/outbox
       SMTP_URL: smtp://beta-mail:1025

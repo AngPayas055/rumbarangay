@@ -1,5 +1,5 @@
 ﻿import type { Model, Paint } from "../game/roster";
-export const defaultGraceSeconds = 45;
+export const defaultGraceSeconds = 60;
 export const tracks = {
   juanico: "San Juanico Circuit",
   marilaque: "Marilaque Mountain Circuit",

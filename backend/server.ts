@@ -5,7 +5,7 @@ import { Server, matchMaker } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
 import { z } from "zod";
 import { codePattern, defaultGraceSeconds } from "../shared/lobby";
-import { RaceRoom, guest, watchRooms } from "./lobby";
+import { RaceRoom, guest, watchRooms, recoveryFor } from "./lobby";
 import { accountRequest, identify } from "./accounts";
 import { startOutbox } from "./history";
 
@@ -110,7 +110,8 @@ http.on("request", async (req, res) => {
     isIP(forwarded)
       ? forwarded
       : (req.socket.remoteAddress ?? "");
-  if (req.url?.startsWith("/account/")) return accountRequest(req, res, ip);
+  if (req.url?.startsWith("/account/"))
+    return accountRequest(req, res, ip, recoveryFor);
   const route = req.url
     ?.split("?")[0]
     .match(/^\/matchmake\/(create|joinById|reconnect)\/([A-Za-z0-9]+)$/);
@@ -137,16 +138,16 @@ http.on("request", async (req, res) => {
         .object({ reconnectionToken: z.string().max(128) })
         .strict()
         .parse(data);
-      const seat = await matchMaker.reconnect(id, token);
+      res.setHeader("Cache-Control", "no-store");
       const room = matchMaker.getLocalRoomById(id);
       if (
         !(room instanceof RaceRoom) ||
-        !(await room.permitsReturn(seat.sessionId, async () =>
+        !(await room.permitsReturn(token.reconnectionToken, async () =>
           origin ? identify(req) : undefined,
         ))
       )
         return fail("Sign in again");
-      return reply(seat);
+      return reply(await matchMaker.reconnect(id, token));
     }
     const member = z
       .object({ account: z.literal(true), kart: guest.shape.kart })

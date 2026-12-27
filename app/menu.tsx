@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { ControlSettings } from "./control-settings";
 import { useNetwork } from "../game/network";
 import { Attribution } from "./race-ui";
@@ -33,7 +34,28 @@ function dismiss() {
   clearInput();
   useHud.setState({ recommend: false });
 }
-export function Toolbar({ touch }: { touch: boolean }) {
+export function Toolbar({
+  touch,
+  driving,
+}: {
+  touch: boolean;
+  driving: boolean;
+}) {
+  // Native modal dialogs sit above all z-index layers and make siblings inert.
+  const [modal, setModal] = useState<HTMLDialogElement | null>(null);
+  useEffect(() => {
+    const sync = () =>
+      setModal(document.querySelector<HTMLDialogElement>("dialog[open]"));
+    const observer = new MutationObserver(sync);
+    observer.observe(document.body, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["open"],
+      childList: true,
+    });
+    sync();
+    return () => observer.disconnect();
+  }, []);
   const recommend = useHud((s) => s.recommend);
   const [full, setFull] = useState(false);
   const [hint, setHint] = useState("");
@@ -120,10 +142,13 @@ export function Toolbar({ touch }: { touch: boolean }) {
         </div>
       </div>
     );
-  const highlight = touch && !full && canRecommend();
-  return (
-    <nav>
-      {touch && (
+  const highlight = driving && touch && !full && canRecommend();
+  const toolbar = (
+    <nav
+      aria-label="Display controls"
+      className={driving ? "driveTools" : "screenTools"}
+    >
+      {driving && touch && (
         <>
           <button aria-label="Reset" onClick={() => action("KeyR")}>
             &#8634;
@@ -132,15 +157,17 @@ export function Toolbar({ touch }: { touch: boolean }) {
         </>
       )}
       <button
+        type="button"
+        className={
+          highlight ? "fs-highlight fullscreenToggle" : "fullscreenToggle"
+        }
         aria-label={full ? "Exit fullscreen" : "Enter fullscreen"}
         aria-pressed={full}
-        className={highlight ? "fs-highlight" : undefined}
         onClick={toggle}
       >
         {touch ? (
           <>
             <FullIcon exit={full} />
-            {highlight && <small>FULLSCREEN</small>}
           </>
         ) : full ? (
           "Exit"
@@ -148,12 +175,15 @@ export function Toolbar({ touch }: { touch: boolean }) {
           "\u26f6"
         )}
       </button>
-      <button aria-label="Pause" onClick={() => action("Escape")}>
-        &#8545;
-      </button>
+      {driving && (
+        <button aria-label="Pause" onClick={() => action("Escape")}>
+          &#8545;
+        </button>
+      )}
       {hint && <span role="status">{hint}</span>}
     </nav>
   );
+  return modal ? createPortal(toolbar, modal) : toolbar;
 }
 export function Menu({
   main = false,

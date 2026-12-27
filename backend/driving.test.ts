@@ -346,6 +346,30 @@ test("same-tick finishes are ranked by crossing time, not grid order", () => {
   ]);
 });
 
+test("a held car cannot advance checkpoints or reset and resumes from its exact pose", () => {
+  const game = new Driving(twoDrivers("highland", 1));
+  const [first, second, ...rest] = game.track.gates;
+  approachGate(game, "0", first);
+  game.tick();
+  approachGate(game, "0", second);
+  const car = game.frame.cars.find((c) => c.id === "0")!;
+  game.disconnect("0");
+  const before = { ...car.kart };
+  game.accept("0", { seq: 500, run: 1, reset: true, input: idle });
+  for (let n = 0; n < 60; n++) game.tick();
+  assert.deepEqual(car.kart, before);
+  assert.equal(car.ack, 0);
+  game.resume("0");
+  approachGate(game, "0", game.track.finish);
+  game.tick();
+  assert.equal(game.race.results.length, 0);
+  for (const gate of [second, ...rest, game.track.finish]) {
+    approachGate(game, "0", gate);
+    game.tick();
+  }
+  assert.equal(game.race.results.length, 1);
+});
+
 test("expired seats are DNF, remaining driver can finish and rematch starts clean", () => {
   const game = new Driving(twoDrivers("highland"));
   game.disconnect("0");

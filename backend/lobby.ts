@@ -59,6 +59,12 @@ const command: z.ZodType<Command> = z.union([
     })
     .strict(),
 ]);
+// One live race per account on this single Colyseus process. The session
+// cookie survives a browser restart, while seat credentials stay in the room.
+const racing = new Map<string, RaceRoom>();
+export function recoveryFor(identity: Identity) {
+  return racing.get(identity.playerId)?.recovery(identity);
+}
 const active = new Set<string>();
 function allocate() {
   let code: string;
@@ -148,13 +154,49 @@ export class RaceRoom extends Room {
         client.send("notice", "That change is unavailable.");
     });
   }
+  private waiting = new Map<
+    string,
+    { id: string; until: number; run: number; abandon: () => void }
+  >();
+  recovery(identity: Identity) {
+    for (const [token, seat] of this.waiting) {
+      const account = this.members.get(seat.id);
+      if (
+        account?.playerId === identity.playerId &&
+        account.digest === identity.digest &&
+        seat.until > Date.now() &&
+        this.lobby.driving &&
+        seat.run === this.lobby.run &&
+        !this.lobby.race?.results.some((r) => r.id === seat.id)
+      ) {
+        return {
+          code: this.roomId,
+          run: seat.run,
+          token: this.roomId + ":" + token,
+          abandon: seat.abandon,
+        };
+      }
+    }
+  }
+  private releaseAccounts() {
+    for (const { playerId } of this.members.values())
+      if (racing.get(playerId) === this) racing.delete(playerId);
+  }
   async permitsReturn(
-    id: string,
+    token: string,
     resolve: () => Promise<Identity | undefined>,
   ) {
-    const account = this.members.get(id);
-    if (!account) return true;
-    return (await resolve())?.digest === account.digest;
+    const seat = this.waiting.get(token);
+    if (!seat) return false;
+    const account = this.members.get(seat.id);
+    const identity = account && (await resolve());
+    return (
+      (!account ||
+        (identity?.digest === account.digest &&
+          identity.playerId === account.playerId)) &&
+      this.waiting.get(token) === seat &&
+      Date.now() < seat.until
+    );
   }
   private publish() {
     const s = this.lobby;
@@ -261,7 +303,10 @@ export class RaceRoom extends Room {
         () => false,
       );
       if (this.drive !== drive) return;
-      if (!valid) {
+      if (
+        !valid ||
+        [...this.members.values()].some((m) => racing.has(m.playerId))
+      ) {
         this.cancel();
         this.broadcast(
           "notice",
@@ -271,6 +316,7 @@ export class RaceRoom extends Room {
         return;
       }
     }
+    for (const m of this.members.values()) racing.set(m.playerId, this);
     this.record = startRecording(this.lobby, this.members);
     this.startDriving(drive);
     if (this.members.size) this.publish();
@@ -312,6 +358,7 @@ export class RaceRoom extends Room {
     }, Math.floor(interval));
   }
   private finish() {
+    this.releaseAccounts();
     clearInterval(this.timer);
     this.timer = undefined;
     this.lobby.driving = false;
@@ -338,6 +385,7 @@ export class RaceRoom extends Room {
       throw Error("Room full or preparing");
     if (identity) {
       if (
+        racing.has(identity.playerId) ||
         [...this.members.values()].some((m) => m.playerId === identity.playerId)
       )
         throw Error("Player already joined");
@@ -356,15 +404,30 @@ export class RaceRoom extends Room {
     if (s.preparing && !s.driving) this.cancel();
     if (!consented) {
       this.publish();
+      // Colyseus rotates c.reconnectionToken on successful return.
+      const token = c.reconnectionToken;
+      const hold = this.allowReconnection(c, s.grace);
+      this.waiting.set(token, {
+        abandon: () => hold.reject(),
+        id: p.id,
+        run: s.run,
+        until: Date.now() + s.grace * 1000,
+      });
       try {
-        await this.allowReconnection(c, s.grace);
+        await hold;
+        this.drive?.resume(p.id);
         p.online = true;
         this.publish();
         return;
       } catch {
         /* Seat expired. */
+      } finally {
+        this.waiting.delete(token);
       }
     }
+    const account = this.members.get(p.id);
+    if (account && racing.get(account.playerId) === this)
+      racing.delete(account.playerId);
     this.members.delete(p.id);
     this.drive?.remove(p.id);
     s.players = s.players.filter((other) => other !== p);
@@ -374,6 +437,7 @@ export class RaceRoom extends Room {
     this.publish();
   }
   onDispose() {
+    this.releaseAccounts();
     clearInterval(this.timer);
     active.delete(this.roomId);
     if (listings.delete(this.roomId)) notifyBrowser();

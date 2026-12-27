@@ -65,6 +65,7 @@ export class Driving {
     const car = this.frame.cars.find((c) => c.id === id);
     if (
       !car ||
+      this.disconnected.has(id) ||
       !this.remaining.has(id) ||
       m.run !== this.frame.run ||
       m.seq <= car.ack
@@ -78,7 +79,12 @@ export class Driving {
       this.cooldown.set(id, this.frame.tick + this.lobby.hz);
     }
   }
+  private disconnected = new Set<string>();
+  resume(id: string) {
+    this.disconnected.delete(id);
+  }
   disconnect(id: string) {
+    this.disconnected.add(id);
     this.last.delete(id);
     this.resets.delete(id);
   }
@@ -98,7 +104,7 @@ export class Driving {
     const steps = 120 / this.lobby.hz;
     for (const car of f.cars) {
       const entry = this.remaining.get(car.id);
-      if (!entry) continue;
+      if (!entry || this.disconnected.has(car.id)) continue;
       if (f.tick - (this.last.get(car.id) ?? -Infinity) > this.lobby.hz * 0.25)
         car.input = idle;
       car.kart.impact = 0;

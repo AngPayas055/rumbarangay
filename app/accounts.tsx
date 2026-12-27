@@ -19,7 +19,10 @@ export function lobbyEndpoint() {
   );
 }
 
-async function request(action: string, data: Record<string, unknown> = {}) {
+export async function request(
+  action: string,
+  data: Record<string, unknown> = {},
+) {
   const endpoint = lobbyEndpoint().replace(/^ws/, "http");
   const res = await fetch(endpoint + "/account/" + action, {
     method: "POST",
