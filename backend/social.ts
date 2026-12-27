@@ -13,6 +13,11 @@ type RoomView = {
   public: boolean;
 };
 export const rooms = new Map<string, RoomView>();
+export function onlineIds() {
+  return Array.from(
+    new Set([...seen.keys(), ...[...rooms.values()].flatMap((r) => r.members)]),
+  );
+}
 const seen = new Map<string, number>();
 const invites = new Map<
   string,

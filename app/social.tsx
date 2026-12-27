@@ -1,3 +1,4 @@
+import { Admin } from "./admin";
 import { useEffect, useState, useRef } from "react";
 import { request, useAccount } from "./accounts";
 import { useNetwork } from "../game/network";
@@ -9,12 +10,18 @@ type Friend = {
   unread: number;
   invited: boolean;
 };
-type Snapshot = { friends: Friend[]; blocked: string[]; canInvite: boolean };
+type Snapshot = {
+  staff?: string;
+  friends: Friend[];
+  blocked: string[];
+  canInvite: boolean;
+};
 export function Social({ visible }: { visible: boolean }) {
   const user = useAccount((s) => s.profile?.username);
   return user ? <Panel key={user} visible={visible} /> : null;
 }
 function Panel({ visible }: { visible: boolean }) {
+  const [admin, showAdmin] = useState(false);
   const [open, setOpen] = useState(false),
     [state, setState] = useState<Snapshot>({
       friends: [],
@@ -48,7 +55,6 @@ function Panel({ visible }: { visible: boolean }) {
     void live();
     return () => {
       stop = true;
-
     };
   }, []);
   async function act(op: string, name: string) {
@@ -93,121 +99,138 @@ function Panel({ visible }: { visible: boolean }) {
           <section role="dialog" aria-label="Friends" className="crew">
             <div className="crewRow">
               <h2>Friends</h2>
+              {state.staff && (
+                <button onClick={() => showAdmin(!admin)}>Staff</button>
+              )}
               <button onClick={() => setOpen(false)}>Close</button>
             </div>
-            <form
-              className="crewRow"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void act("search", query.trim());
-              }}
-            >
-              <input
-                aria-label="Search username"
-                placeholder="Username (3+ letters)"
-                required
-                minLength={3}
-                maxLength={20}
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setFound([]);
-                }}
-              />
-              <button>Search</button>
-            </form>
-            <p role="status">{notice}</p>
-            {found
-              .filter((n) => !state.friends.some((f) => f.name === n))
-              .map((n) => (
-                <div className="crewRow" key={n}>
-                  <strong>@{n}</strong>
-                  <button onClick={() => act("request", n)}>Add friend</button>
-                  <button onClick={() => act("block", n)}>Block</button>
-                  <button
-                    onClick={async () => {
-                      if (confirm("Report @" + n + " for cheating?")) {
-                        try {
-                          const r = await request("social", {
-                            op: "report",
-                            name: n,
-                            reason: "Cheating",
-                          });
-                          say(r.ok ? "Reported" : r.error);
-                        } catch {
-                          say("Report failed");
-                        }
-                      }
-                    }}
-                  >
-                    Report
-                  </button>
-                </div>
-              ))}
-            {state.blocked.map((n) => (
-              <button key={n} onClick={() => act("unblock", n)}>
-                Unblock @{n}
-              </button>
-            ))}
-            {chat && state.friends.some((f) => f.name === chat && f.friend) && (
-              <Chat
-                key={chat}
-                name={chat}
-                state={state}
-                close={() => setChat("")}
-              />
-            )}
-            {state.friends.map((f) => (
-              <div className="crewRow" key={f.name}>
-                <strong>
-                  @{f.name} <small>{f.status}</small>
-                </strong>
-                {f.friend && (
-                  <button onClick={() => setChat(f.name)}>
-                    Chat {f.unread || ""}
-                  </button>
-                )}
-                <button
-                  onClick={() => {
-                    if (confirm("Block @" + f.name + " and remove friendship?"))
-                      void act("block", f.name);
+            {admin && state.staff ? (
+              <Admin close={() => showAdmin(false)} />
+            ) : (
+              <>
+                {" "}
+                <form
+                  className="crewRow"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void act("search", query.trim());
                   }}
                 >
-                  Block
-                </button>
-                {f.status === "Incoming" ? (
-                  <>
-                    <button onClick={() => act("accept", f.name)}>
-                      Accept
-                    </button>
-                    <button onClick={() => act("reject", f.name)}>
-                      Reject
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    {f.invited && !online && (
-                      <button onClick={() => act("join", f.name)}>
-                        Join race
+                  <input
+                    aria-label="Search username"
+                    placeholder="Username (3+ letters)"
+                    required
+                    minLength={3}
+                    maxLength={20}
+                    value={query}
+                    onChange={(e) => {
+                      setQuery(e.target.value);
+                      setFound([]);
+                    }}
+                  />
+                  <button>Search</button>
+                </form>
+                <p role="status">{notice}</p>
+                {found
+                  .filter((n) => !state.friends.some((f) => f.name === n))
+                  .map((n) => (
+                    <div className="crewRow" key={n}>
+                      <strong>@{n}</strong>
+                      <button onClick={() => act("request", n)}>
+                        Add friend
                       </button>
-                    )}
-                    {state.canInvite && f.friend && (
-                      <button onClick={() => act("invite", f.name)}>
-                        Invite
+                      <button onClick={() => act("block", n)}>Block</button>
+                      <button
+                        onClick={async () => {
+                          if (confirm("Report @" + n + " for cheating?")) {
+                            try {
+                              const r = await request("social", {
+                                op: "report",
+                                name: n,
+                                reason: "Cheating",
+                              });
+                              say(r.ok ? "Reported" : r.error);
+                            } catch {
+                              say("Report failed");
+                            }
+                          }
+                        }}
+                      >
+                        Report
+                      </button>
+                    </div>
+                  ))}
+                {state.blocked.map((n) => (
+                  <button key={n} onClick={() => act("unblock", n)}>
+                    Unblock @{n}
+                  </button>
+                ))}
+                {chat &&
+                  state.friends.some((f) => f.name === chat && f.friend) && (
+                    <Chat
+                      key={chat}
+                      name={chat}
+                      state={state}
+                      close={() => setChat("")}
+                    />
+                  )}
+                {state.friends.map((f) => (
+                  <div className="crewRow" key={f.name}>
+                    <strong>
+                      @{f.name} <small>{f.status}</small>
+                    </strong>
+                    {f.friend && (
+                      <button onClick={() => setChat(f.name)}>
+                        Chat {f.unread || ""}
                       </button>
                     )}
                     <button
                       onClick={() => {
-                        if (!f.friend || confirm("Remove @" + f.name + "?"))
-                          void act("remove", f.name);
+                        if (
+                          confirm(
+                            "Block @" + f.name + " and remove friendship?",
+                          )
+                        )
+                          void act("block", f.name);
                       }}
                     >
-                      {f.friend ? "Remove" : "Cancel"}
+                      Block
                     </button>
-                  </>
-                )}
-              </div>
-            ))}
+                    {f.status === "Incoming" ? (
+                      <>
+                        <button onClick={() => act("accept", f.name)}>
+                          Accept
+                        </button>
+                        <button onClick={() => act("reject", f.name)}>
+                          Reject
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        {f.invited && !online && (
+                          <button onClick={() => act("join", f.name)}>
+                            Join race
+                          </button>
+                        )}
+                        {state.canInvite && f.friend && (
+                          <button onClick={() => act("invite", f.name)}>
+                            Invite
+                          </button>
+                        )}
+                        <button
+                          onClick={() => {
+                            if (!f.friend || confirm("Remove @" + f.name + "?"))
+                              void act("remove", f.name);
+                          }}
+                        >
+                          {f.friend ? "Remove" : "Cancel"}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </>
+            )}{" "}
           </section>
         </div>
       )}
@@ -252,7 +275,8 @@ function Chat({
     }
   }
   useEffect(() => {
-    const timer=setTimeout(()=>void load(name),0);return ()=>clearTimeout(timer);
+    const timer = setTimeout(() => void load(name), 0);
+    return () => clearTimeout(timer);
   }, [name, state]);
   return (
     <section aria-label="Private messages">

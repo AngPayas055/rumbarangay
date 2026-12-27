@@ -1,3 +1,4 @@
+import { administer } from "./admin";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pool } from "./database";
@@ -67,6 +68,33 @@ test(
       assert.ok("ok" in (await call(1, "block", 0)));
       assert.ok("error" in (await call(0, "request", 1)));
       assert.ok("ok" in (await call(1, "unblock", 0)));
+      assert.ok("error" in (await administer(ids[2], { op: "dashboard" })));
+      await pool.query(
+        "INSERT INTO staff_roles VALUES($1,'moderator'),($2,'admin')",
+        [ids[0], ids[1]],
+      );
+      assert.ok(
+        "error" in (await administer(ids[0], { op: "ban", name: names[2] })),
+      );
+      assert.ok(
+        "ok" in (await administer(ids[0], { op: "suspend", name: names[2] })),
+      );
+      assert.ok(
+        "ok" in (await administer(ids[1], { op: "ban", name: names[2] })),
+      );
+      assert.ok(
+        "error" in
+          (await administer(ids[0], { op: "suspend", name: names[2] })),
+      );
+      assert.ok(
+        "ok" in (await administer(ids[1], { op: "restore", name: names[2] })),
+      );
+      const dashboard = await administer(ids[1], { op: "dashboard" });
+      assert.ok("audit" in dashboard && (dashboard.audit?.length ?? 0) >= 3);
+      assert.doesNotMatch(
+        JSON.stringify(dashboard),
+        /example.test|password_hash|ABCDEFG|hello/,
+      );
     } finally {
       await pool.query("DELETE FROM players WHERE id=ANY($1::uuid[])", [ids]);
       await pool.end();
