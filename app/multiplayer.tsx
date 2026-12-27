@@ -233,6 +233,11 @@ export function Multiplayer({ close }: { close: () => void }) {
   const resumeCode = useNetwork((s) => s.resumeCode);
   useEffect(() => {
     if (resumeCode && player) void connect(resumeCode, true);
+    const invitation = useNetwork.getState().invitation;
+    if (invitation && player) {
+      useNetwork.setState({ invitation: "" });
+      void connect(invitation);
+    }
     // Only process the initial main-menu choice on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

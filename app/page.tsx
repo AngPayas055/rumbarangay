@@ -1,6 +1,7 @@
 ﻿"use client";
 import { useEffect, useRef, useState } from "react";
 import { controls } from "../game/controls";
+import { Social } from "./social";
 import { Multiplayer } from "./multiplayer";
 import { useNetwork, closeOnline } from "../game/network";
 import { useRace } from "../game/session";
@@ -129,6 +130,9 @@ export default function Game() {
           }
         />
       </div>
+      <Social
+        visible={!portrait && !settings && !playing && !drive && !recovering}
+      />
       {online && <Multiplayer close={closeOnline} />}
       {portrait ? (
         <div className="rotate">

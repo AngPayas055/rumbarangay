@@ -1,0 +1,29 @@
+import {test} from "node:test"
+import assert from "node:assert/strict"
+import {pool} from "./database"
+import {social,updateRoom} from "./social"
+import {randomUUID} from "node:crypto"
+test("friendship and private invitations",{skip:process.env.ACCOUNT_TESTS!=="1"},async()=>{
+ const names=["Alpha","Bravo","Delta"].map(x=>x+randomUUID().slice(0,7))
+ const ids:string[]=[]
+ try{
+ for(const n of names)ids.push((await pool.query("INSERT INTO players(username,email,password_hash,verified) VALUES($1,$2,'disabled',true) RETURNING id",[n,n.toLowerCase()+"@example.test"])).rows[0].id)
+ const call=(i:number,op:string,j:number)=>social(ids[i],{op,name:names[j]})
+ assert.deepEqual(await call(0,"search",1),{matches:[names[1]]})
+ assert.ok("ok" in await call(0,"request",1))
+ assert.ok("error" in await call(0,"accept",1))
+ assert.ok("ok" in await call(1,"reject",0))
+ assert.ok("ok" in await call(0,"request",1))
+ assert.ok("ok" in await call(1,"accept",0))
+ const room={code:"ABCDEFG",members:[ids[0]],count:1,racing:false,full:false,public:false,track:"juanico"}
+ updateRoom(room)
+ assert.ok("error" in await call(0,"invite",2))
+ assert.ok("ok" in await call(0,"invite",1))
+ assert.ok("error" in await call(2,"join",0))
+ assert.deepEqual(await call(1,"join",0),{code:room.code})
+ assert.ok("error" in await call(1,"join",0))
+ updateRoom({...room,racing:true})
+ assert.ok("error" in await call(0,"invite",1))
+ assert.ok("ok" in await call(0,"remove",1))
+ }finally{await pool.query("DELETE FROM players WHERE id=ANY($1::uuid[])",[ids]);await pool.end()}
+})

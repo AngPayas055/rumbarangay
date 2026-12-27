@@ -1,3 +1,4 @@
+import { social, watch } from "./social";
 import { valid } from "../shared/controls";
 import { randomBytes, createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -188,7 +189,16 @@ export async function accountRequest(
     return fail(403, "Invalid request.");
   const limited = () => fail(429, "Too many attempts. Try again in a minute.");
   // Polling for a held seat must never exhaust the login/logout budget.
-  if (!allowed((action === "recovery" ? "recovery:" : "ip:") + ip, 60))
+  if (
+    !allowed(
+      (action === "watch" || action === "social"
+        ? action + ":"
+        : action === "recovery"
+          ? "recovery:"
+          : "ip:") + ip,
+      60,
+    )
+  )
     return limited();
   if (busy >= 6) return fail(503, "Account service busy. Try again shortly.");
   busy++;
@@ -200,6 +210,12 @@ export async function accountRequest(
       if (text.length > 4096) return fail(413, "Request too large.");
     }
     const data: unknown = JSON.parse(text);
+    if (action === "social" || action === "watch") {
+      const p = await current(req);
+      if (!p) return fail(401, "Sign in again.");
+      if (action === "watch") return watch(p.id, res);
+      return reply(200, await social(p.id, data));
+    }
     if (action === "recovery") {
       const query = z
         .object({

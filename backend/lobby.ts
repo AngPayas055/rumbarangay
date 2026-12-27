@@ -1,3 +1,4 @@
+import { updateRoom, rooms as socialRooms } from "./social";
 import { rules } from "../game/gates";
 import { validSeats, type Identity } from "./accounts";
 import { startRecording } from "./history";
@@ -200,6 +201,18 @@ export class RaceRoom extends Room {
   }
   private publish() {
     const s = this.lobby;
+    updateRoom({
+      code: this.roomId,
+      track: s.circuit,
+      count: s.players.length,
+      full: s.players.length >= this.maxClients,
+      racing: s.driving || s.preparing,
+      public: !!s.isPublic,
+      members: s.players.flatMap((p) => {
+        const m = this.members.get(p.id);
+        return m && p.online ? [m.playerId] : [];
+      }),
+    });
     this.broadcast("lobby", s);
     if (!s.isPublic) return;
     const host = s.players.find((p) => p.id === s.host);
@@ -439,6 +452,7 @@ export class RaceRoom extends Room {
   onDispose() {
     this.releaseAccounts();
     clearInterval(this.timer);
+    socialRooms.delete(this.roomId);
     active.delete(this.roomId);
     if (listings.delete(this.roomId)) notifyBrowser();
   }
