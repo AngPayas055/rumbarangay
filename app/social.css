@@ -76,3 +76,17 @@
   color: #ffdf40;
   overflow-wrap: anywhere;
 }
+.crewHistory {
+  max-height: 32dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.crewHistory > div {
+  padding: 10px;
+  background: #081a31;
+  margin: 5px;
+  border-radius: 8px;
+}
+.crewHistory button {
+  font-size: 12px;
+}

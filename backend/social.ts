@@ -1,3 +1,4 @@
+import { message } from "./messages";
 import { pool } from "./database";
 import { z } from "zod";
 
@@ -88,8 +89,17 @@ const input = z
       "remove",
       "invite",
       "join",
+      "block",
+      "unblock",
+      "report",
+      "send",
+      "chat",
     ]),
     name: name.optional(),
+    body: z.string().optional(),
+    message: z.string().optional(),
+    before: z.string().optional(),
+    reason: z.string().optional(),
   })
   .strict();
 export const unavailable = () => ({
@@ -100,14 +110,23 @@ export async function social(id: string, raw: unknown) {
   if (!parsed.success) return unavailable();
   const { op, name } = parsed.data;
   seen.set(id, Date.now());
-  if (!budget(id, op === "list" ? "list" : "actions", op === "list" ? 100 : 30))
+  if (
+    op !== "chat" &&
+    !budget(id, op === "list" ? "list" : "actions", op === "list" ? 100 : 30)
+  )
     return { error: "Please slow down." };
   if (op === "list") {
     const { rows } = await pool.query(
-      "SELECT p.username,p.id,f.accepted,f.sender=$1 outgoing FROM friendships f JOIN players p ON p.id=CASE WHEN sender=$1 THEN recipient ELSE sender END WHERE $1 IN (sender,recipient) ORDER BY p.username",
+      "SELECT p.username,p.id,(SELECT count(*)::int FROM direct_messages WHERE recipient=$1 AND sender=p.id AND NOT seen) unread,f.accepted,f.sender=$1 outgoing FROM friendships f JOIN players p ON p.id=CASE WHEN sender=$1 THEN recipient ELSE sender END WHERE $1 IN (sender,recipient) ORDER BY p.username",
       [id],
     );
     return {
+      blocked: (
+        await pool.query(
+          "SELECT username FROM players JOIN blocked_players ON target=players.id WHERE actor=$1",
+          [id],
+        )
+      ).rows.map((r) => r.username),
       canInvite: !!roomOf(id) && !roomOf(id)?.racing,
       friends: rows.map((r) => {
         const invite = invites.get(id + r.id);
@@ -119,6 +138,7 @@ export async function social(id: string, raw: unknown) {
               ? "Sent"
               : "Incoming",
           friend: r.accepted,
+          unread: r.unread,
           invited: r.accepted && !!invite && invite.until > Date.now(),
         };
       }),
@@ -127,7 +147,7 @@ export async function social(id: string, raw: unknown) {
   if (!name) return unavailable();
   if (op === "search") {
     const { rows } = await pool.query(
-      "SELECT username FROM players WHERE verified AND id<>$1 AND starts_with(lower(username),lower($2)) ORDER BY lower(username) LIMIT 10",
+      "SELECT username FROM players WHERE verified AND id<>$1 AND NOT EXISTS(SELECT FROM blocked_players WHERE $1 IN(actor,target) AND players.id IN(actor,target)) AND starts_with(lower(username),lower($2)) ORDER BY lower(username) LIMIT 10",
       [id, name],
     );
     return { matches: rows.map((r) => r.username) };
@@ -141,6 +161,19 @@ export async function social(id: string, raw: unknown) {
   if (!target) return unavailable();
   const other: string = target.id,
     pair = [id, other];
+  if (["block", "unblock", "report", "chat", "send"].includes(op)) {
+    if (!budget(id, op, op === "report" ? 5 : op === "send" ? 20 : 90))
+      return unavailable();
+    const result = await message(pair, raw);
+    if ("ok" in result && op !== "report") {
+      notify(...pair);
+      if (op === "block") {
+        invites.delete(id + other);
+        invites.delete(other + id);
+      }
+    }
+    return result;
+  }
   if (op === "join" || op === "invite") {
     const { rowCount } = await pool.query(
       "SELECT 1 FROM friendships WHERE accepted AND $1 IN(sender,recipient) AND $2 IN(sender,recipient)",
@@ -166,13 +199,27 @@ export async function social(id: string, raw: unknown) {
   } else {
     const sql =
       op === "request"
-        ? "INSERT INTO friendships(sender,recipient) VALUES($1,$2) ON CONFLICT DO NOTHING"
+        ? "INSERT INTO friendships(sender,recipient) SELECT $1,$2 WHERE NOT EXISTS(SELECT FROM blocked_players WHERE $1 IN(actor,target) AND $2 IN(actor,target)) ON CONFLICT DO NOTHING"
         : op === "accept"
           ? "UPDATE friendships SET accepted=true WHERE sender=$2 AND recipient=$1 AND NOT accepted"
           : op === "reject"
             ? "DELETE FROM friendships WHERE sender=$2 AND recipient=$1 AND NOT accepted"
             : "DELETE FROM friendships WHERE $1 IN(sender,recipient) AND $2 IN(sender,recipient) AND (accepted OR sender=$1)";
-    if (!(await pool.query(sql, pair)).rowCount) return unavailable();
+    const c = await pool.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
+        [...pair].sort().join(":"),
+      ]);
+      const r = await c.query(sql, pair);
+      await c.query("COMMIT");
+      if (!r.rowCount) return unavailable();
+    } catch (e) {
+      await c.query("ROLLBACK");
+      throw e;
+    } finally {
+      c.release();
+    }
     invites.delete(id + other);
     invites.delete(other + id);
   }

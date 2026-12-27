@@ -6,19 +6,25 @@ type Friend = {
   name: string;
   status: string;
   friend: boolean;
+  unread: number;
   invited: boolean;
 };
-type Snapshot = { friends: Friend[]; canInvite: boolean };
+type Snapshot = { friends: Friend[]; blocked: string[]; canInvite: boolean };
 export function Social({ visible }: { visible: boolean }) {
   const user = useAccount((s) => s.profile?.username);
   return user ? <Panel key={user} visible={visible} /> : null;
 }
 function Panel({ visible }: { visible: boolean }) {
   const [open, setOpen] = useState(false),
-    [state, setState] = useState<Snapshot>({ friends: [], canInvite: false }),
+    [state, setState] = useState<Snapshot>({
+      friends: [],
+      blocked: [],
+      canInvite: false,
+    }),
     [query, setQuery] = useState(""),
     [found, setFound] = useState<string[]>([]),
     [notice, say] = useState("");
+  const [chat, setChat] = useState("");
   const online = useNetwork((s) => s.open);
   const rev = useRef(0);
   async function refresh() {
@@ -42,7 +48,7 @@ function Panel({ visible }: { visible: boolean }) {
     void live();
     return () => {
       stop = true;
-      rev.current++;
+
     };
   }, []);
   async function act(op: string, name: string) {
@@ -68,7 +74,7 @@ function Panel({ visible }: { visible: boolean }) {
     }
   }
   const count = state.friends.filter(
-    (f) => f.invited || f.status === "Incoming",
+    (f) => f.unread || f.invited || f.status === "Incoming",
   ).length;
   if (!visible) return null;
   return (
@@ -117,13 +123,58 @@ function Panel({ visible }: { visible: boolean }) {
                 <div className="crewRow" key={n}>
                   <strong>@{n}</strong>
                   <button onClick={() => act("request", n)}>Add friend</button>
+                  <button onClick={() => act("block", n)}>Block</button>
+                  <button
+                    onClick={async () => {
+                      if (confirm("Report @" + n + " for cheating?")) {
+                        try {
+                          const r = await request("social", {
+                            op: "report",
+                            name: n,
+                            reason: "Cheating",
+                          });
+                          say(r.ok ? "Reported" : r.error);
+                        } catch {
+                          say("Report failed");
+                        }
+                      }
+                    }}
+                  >
+                    Report
+                  </button>
                 </div>
               ))}
+            {state.blocked.map((n) => (
+              <button key={n} onClick={() => act("unblock", n)}>
+                Unblock @{n}
+              </button>
+            ))}
+            {chat && state.friends.some((f) => f.name === chat && f.friend) && (
+              <Chat
+                key={chat}
+                name={chat}
+                state={state}
+                close={() => setChat("")}
+              />
+            )}
             {state.friends.map((f) => (
               <div className="crewRow" key={f.name}>
                 <strong>
                   @{f.name} <small>{f.status}</small>
                 </strong>
+                {f.friend && (
+                  <button onClick={() => setChat(f.name)}>
+                    Chat {f.unread || ""}
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    if (confirm("Block @" + f.name + " and remove friendship?"))
+                      void act("block", f.name);
+                  }}
+                >
+                  Block
+                </button>
                 {f.status === "Incoming" ? (
                   <>
                     <button onClick={() => act("accept", f.name)}>
@@ -161,5 +212,123 @@ function Panel({ visible }: { visible: boolean }) {
         </div>
       )}
     </>
+  );
+}
+
+type Message = { id: string; mine: boolean; body: string; sent: string };
+function Chat({
+  name,
+  state,
+  close,
+}: {
+  name: string;
+  state: Snapshot;
+  close: () => void;
+}) {
+  const [items, set] = useState<Message[]>([]),
+    [draft, type] = useState(""),
+    [notice, say] = useState(""),
+    [sending, busy] = useState(false),
+    [more, show] = useState(false);
+  async function load(n: string, before?: string) {
+    try {
+      const r = await request("social", { op: "chat", name: n, before });
+      if (!r.messages) {
+        say(r.error);
+        set([]);
+        return;
+      }
+      if (before) show(r.messages.length === 40);
+      set((old) => {
+        if (!old.length) show(r.messages.length === 40);
+        return [
+          ...new Map<string, Message>(
+            [...old, ...r.messages].map((m) => [m.id, m]),
+          ).values(),
+        ].sort((a, b) => Number(BigInt(a.id) - BigInt(b.id)));
+      });
+    } catch {
+      say("Unable to load messages");
+    }
+  }
+  useEffect(() => {
+    const timer=setTimeout(()=>void load(name),0);return ()=>clearTimeout(timer);
+  }, [name, state]);
+  return (
+    <section aria-label="Private messages">
+      <div className="crewRow">
+        <strong>Private chat with @{name}</strong>
+        <button onClick={close}>Close chat</button>
+      </div>
+      <div className="crewHistory" role="log">
+        {more && (
+          <button onClick={() => load(name, items[0]?.id)}>
+            Older messages
+          </button>
+        )}
+        {items.map((m) => (
+          <div key={m.id}>
+            <small>
+              {m.mine ? "You" : name} ? {new Date(m.sent).toLocaleString()}
+            </small>
+            <div>{m.body}</div>
+            {!m.mine && (
+              <button
+                onClick={async () => {
+                  if (!confirm("Report this message for abuse?")) return;
+                  try {
+                    const r = await request("social", {
+                      op: "report",
+                      name,
+                      reason: "Abuse",
+                      message: m.id,
+                    });
+                    say(r.ok ? "Message reported" : r.error);
+                  } catch {
+                    say("Report failed");
+                  }
+                }}
+              >
+                Report
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      <form
+        className="crewRow"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (sending || !draft.trim()) return;
+          busy(true);
+          try {
+            const r = await request("social", {
+              op: "send",
+              name,
+              body: draft,
+            });
+            if (!r.ok) return say(r.error);
+            say("");
+            type("");
+            await load(name);
+          } catch {
+            say("Check history before retrying.");
+          } finally {
+            busy(false);
+          }
+        }}
+      >
+        <input
+          aria-label="Message"
+          value={draft}
+          maxLength={500}
+          disabled={sending}
+          placeholder="Private message"
+          onChange={(e) => type(e.target.value)}
+        />
+        <button disabled={sending}>Send</button>
+      </form>
+      <p role="status">{notice}</p>
+    </section>
   );
 }
