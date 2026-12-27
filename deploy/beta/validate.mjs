@@ -232,15 +232,11 @@ try {
         assert(/^[\w-]{43}$/.test(token));
         const otherEmail = i === 0 ? second.email : email;
         assert(!html.includes(otherEmail));
-        assert.equal(
-          await inbox.evaluate(
-            async (address) =>
-              (await fetch("/beta/inbox?email=" + encodeURIComponent(address)))
-                .status,
-            otherEmail,
-          ),
-          403,
+        // The inbox CSP blocks scripted requests. Navigate to exercise the server check.
+        const override = await inbox.goto(
+          origin + "/beta/inbox?email=" + encodeURIComponent(otherEmail),
         );
+        assert.equal(override.status(), 403);
         await inbox.close();
         return { html, token };
       }),
