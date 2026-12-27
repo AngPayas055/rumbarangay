@@ -1,4 +1,10 @@
 # Proposed session gate. Replace the previous beta TLS block only after approval.
+# Preserve Origin on same-site form POSTs. Keep game URLs out of referrers.
+map $uri $beta_referrer {
+    default no-referrer;
+    /beta/login same-origin;
+    /beta/inbox same-origin;
+}
 map $http_cookie $player_cookie {
     default "";
     "~(?:^|;\s*)(__Host-rum_session=[A-Za-z0-9_-]{43})(?:;|$)" $1;
@@ -21,7 +27,7 @@ server {
     access_log off;
     error_log /dev/stderr crit;
     add_header X-Content-Type-Options nosniff always;
-    add_header Referrer-Policy no-referrer always;
+    add_header Referrer-Policy $beta_referrer always;
     add_header X-Robots-Tag "noindex, nofollow" always;
     add_header Permissions-Policy "accelerometer=(self), gyroscope=(self), magnetometer=(self)" always;
     set $beta_gate beta-gate:8080;

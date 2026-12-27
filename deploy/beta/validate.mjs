@@ -132,7 +132,19 @@ try {
       await p.getByLabel("Tester name").fill(name);
       await p.getByLabel("Tester password").fill(pw);
       if (remember) await p.getByRole("checkbox").check();
-      await p.getByRole("button", { name: "Enter beta" }).click();
+      const [response] = await Promise.all([
+        p.waitForResponse(
+          (r) =>
+            r.url() === origin + "/beta/login" &&
+            r.request().method() === "POST",
+        ),
+        p.getByRole("button", { name: "Enter beta" }).click(),
+      ]);
+      assert.equal(
+        response.status(),
+        pw === password ? 303 : 401,
+        "tester sign-in",
+      );
     };
     if (remember) {
       await enter("wrong");
@@ -165,8 +177,8 @@ try {
   console.log(
     "Tester login, persistent and session-only cookies, restored access passed",
   );
-  async function post(action, data = {}, expected = 200) {
-    const result = await a.evaluate(
+  async function post(action, data = {}, expected = 200, page = a) {
+    const result = await page.evaluate(
       async ([action, body]) => {
         const r = await fetch("/account/" + action, {
           method: "POST",
@@ -194,29 +206,56 @@ try {
     false,
   );
   await post("login", { login: username, password }, 403);
-  async function ownLink(purpose) {
-    const other = await b.context().newPage();
-    await other.goto(origin + "/beta/inbox");
-    await expect(
-      other.getByRole("heading", { name: "My beta emails" }),
-    ).toBeVisible();
-    assert(!(await other.content()).includes("/#" + purpose + "="));
-    assert.equal(
-      await other.evaluate(
-        async () => (await fetch("/beta/inbox?email=beta@example.test")).status,
-      ),
-      403,
+  const second = {
+    username: "OtherQA",
+    email: "other@example.test",
+    password: randomBytes(18).toString("hex"),
+  };
+  await post("register", { ...second, confirmation: second.password }, 201, b);
+  async function bothLinks(purpose) {
+    const views = await Promise.all(
+      [a, b].map(async (p, i) => {
+        const inbox = await p.context().newPage();
+        const response = await inbox.goto(origin + "/beta/inbox");
+        assert.equal(response.status(), 200);
+        assert.match(response.headers()["cache-control"], /no-store/);
+        const html = await response.text();
+        const links = inbox.locator('a[href^="/#' + purpose + '="]');
+        assert.equal(
+          await links.count(),
+          1,
+          "Expected one private " + purpose + " link per tester",
+        );
+        const token = (await links.getAttribute("href")).split("=")[1];
+        assert(/^[\w-]{43}$/.test(token));
+        const otherEmail = i === 0 ? second.email : email;
+        assert(!html.includes(otherEmail));
+        assert.equal(
+          await inbox.evaluate(
+            async (address) =>
+              (await fetch("/beta/inbox?email=" + encodeURIComponent(address)))
+                .status,
+            otherEmail,
+          ),
+          403,
+        );
+        await inbox.close();
+        return { html, token };
+      }),
     );
-    await other.close();
-    const own = await a.context().newPage();
-    await own.goto(origin + "/beta/inbox");
-    const href = await own
-      .locator('a[href^="/#' + purpose + '="]')
-      .getAttribute("href");
-    await own.close();
-    return href.split("=")[1];
+    // Check the entire response without including private material in assertion logs.
+    assert(!views[0].html.includes(views[1].token));
+    assert(!views[1].html.includes(views[0].token));
+    return views.map((view) => view.token);
   }
-  await post("verify", { token: await ownLink("verify") });
+  const verification = await bothLinks("verify");
+  await post("verify", { token: verification[0] });
+  await post("verify", { token: verification[0] }, 400);
+  const otherLogin = { login: second.username, password: second.password };
+  await post("login", otherLogin, 403, b);
+  await post("verify", { token: verification[1] }, 200, b);
+  await post("login", otherLogin, 200, b);
+  console.log("Two independent verification inboxes and single use passed");
   await a.locator(".accountEntry").click();
   await a.locator('input[name="login"]').fill(username);
   await a.locator('input[name="password"]').fill("wrong");
@@ -236,13 +275,32 @@ try {
     "Mailpit registration, verification, login, session and logout passed",
   );
   await post("forgot", { email });
+  await post("forgot", { email: second.email }, 200, b);
+  const resets = await bothLinks("reset");
   const next = randomBytes(18).toString("hex");
   await post("reset", {
-    token: await ownLink("reset"),
+    token: resets[0],
     password: next,
     confirmation: next,
   });
   await post("login", { login: username, password: next });
+  assert.equal((await post("me")).profile.username, username);
+  assert.equal(
+    (await post("me", {}, 200, b)).profile.username,
+    second.username,
+  );
+  const otherNext = randomBytes(18).toString("hex");
+  const reset = {
+    token: resets[1],
+    password: otherNext,
+    confirmation: otherNext,
+  };
+  await post("reset", reset, 200, b);
+  await post("reset", reset, 400, b);
+  assert.equal((await post("me", {}, 200, b)).profile, null);
+  assert.equal((await post("me")).profile.username, username);
+  await post("login", { login: second.username, password: otherNext }, 200, b);
+  await post("logout", {}, 200, b);
   await post("logout");
   console.log("Isolated tester inboxes and reset link passed");
   const click = (page, name) =>
@@ -283,6 +341,14 @@ try {
   await a.getByRole("button", { name: "Sign out of beta" }).click();
   await a.waitForURL(origin + "/beta/login");
   const old = saved.cookies.find((c) => c.name === "__Host-rum_beta").value;
+  assert.equal(await probe("/beta/inbox", old), 303);
+  assert.equal(await probe("/account/me", old), 401);
+  assert.equal(await probe("/rooms", old), 401);
+  assert.equal(await probe("/", old), 401);
+  assert.equal(
+    await b.evaluate(async () => (await fetch("/beta/inbox")).status),
+    200,
+  );
   assert.equal(await probe("/health", old), 401);
   assert.equal(await probe("/test/room", old, true), 401);
   console.log("Revoked sessions rejected on API and WSS");
