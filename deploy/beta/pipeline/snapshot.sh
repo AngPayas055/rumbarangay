@@ -10,7 +10,12 @@ db=rumbarangay-beta-beta-db-1
 image=$(docker inspect -f '{{.Image}}' "$db")
 [[ $image =~ ^sha256:[a-f0-9]{64}$ ]]
 key=$(mktemp -d)/verify
-age-keygen -o "$key" 2>/dev/null
+# age 1.4 defaults to hybrid keys. Match the existing classic beta recipient.
+key_flags=()
+if grep -Eq '^age1[0-9a-z]{58}$' /opt/rum-beta/beta-recipient.txt && [[ $(age-keygen --help 2>&1) == *-pq* ]]; then
+  key_flags=(-pq=false)
+fi
+age-keygen "${key_flags[@]}" -o "$key" 2>/dev/null
 ephemeral=$(age-keygen -y "$key")
 counts='select (select count(*) from players),(select count(*) from races),(select count(*) from race_results),(select count(*) from sessions),(select count(*) from account_tokens),(select count(*) from schema_versions)'
 sourceCounts=$(docker exec "$db" psql -XAt -U postgres -d rum_beta -v ON_ERROR_STOP=1 -c "$counts")
