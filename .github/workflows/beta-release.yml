@@ -1,0 +1,42 @@
+name: Protected beta release
+on:
+  push:
+    branches: [beta-staging]
+    paths: [.github/workflows/beta-release.yml]
+permissions: {}
+jobs:
+  verify:
+    name: Verify beta OIDC only (no deployment)
+    if: github.repository == 'AngPayas055/rumbarangay' && github.ref == 'refs/heads/beta-staging' && github.ref_protected && vars.BETA_PIPELINE_ENABLED != 'true'
+    environment: beta-deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy/beta/pipeline/oidc.cjs
+          sparse-checkout-cone-mode: false
+      - name: Verify protected claims and STS trust with an explicit deny-all session
+        env:
+          ROLE: ${{ vars.BETA_OIDC_CHECK_ROLE }}
+          AWS_REGION: ap-southeast-1
+          AWS_MAX_ATTEMPTS: 1
+        run: |
+          set -euo pipefail
+          [[ $ROLE =~ ^arn:aws:iam::([0-9]{12}):role/RumbarangayBetaDeploy$ ]]
+          account=${BASH_REMATCH[1]}
+          umask 077
+          export AWS_WEB_IDENTITY_TOKEN_FILE="$RUNNER_TEMP/beta.jwt"
+          trap 'rm -f -- "$AWS_WEB_IDENTITY_TOKEN_FILE"' EXIT
+          node deploy/beta/pipeline/oidc.cjs
+          arn=$(aws sts assume-role-with-web-identity --no-sign-request \
+            --role-arn "$ROLE" --role-session-name "Check-$GITHUB_RUN_ID" \
+            --web-identity-token "file://$AWS_WEB_IDENTITY_TOKEN_FILE" \
+            --duration-seconds 900 --policy '{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Action":"*","Resource":"*"}]}' \
+            --query AssumedRoleUser.Arn --output text)
+          [[ $arn == "arn:aws:sts::$account:assumed-role/RumbarangayBetaDeploy/Check-$GITHUB_RUN_ID" ]]
+          echo "PASS protected beta OIDC and STS role trust. No deployment."
