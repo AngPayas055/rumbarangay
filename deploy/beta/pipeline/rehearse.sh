@@ -8,6 +8,8 @@ case ${1:-release} in
   *) exit 2 ;;
 esac
 old=$(cat deploy/beta/pipeline/previous.sha)
+[[ $sha == "$(cat deploy/beta/pipeline/candidate.sha)" && $sha =~ ^[0-9a-f]{40}$ ]]
+git diff --quiet "$sha" HEAD -- backend/migrations
 for commit in "$old" "$sha"; do
   [[ $commit =~ ^[a-f0-9]{40}$ ]]
   git merge-base --is-ancestor "$commit" HEAD
@@ -24,10 +26,8 @@ done
 prior="$old-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 export BETA_TAG=$tag
 npm ci --ignore-scripts --no-audit --no-fund
-if [[ ${1:-release} == release ]]; then
-  node --test deploy/beta/pipeline/check.cjs
-  bash deploy/beta/pipeline/failure-test.sh
-fi
+node --test deploy/beta/pipeline/check.cjs
+bash deploy/beta/pipeline/failure-test.sh
 npx --no-install playwright install --with-deps chromium
 cd deploy/beta
 bash init.sh
@@ -43,7 +43,8 @@ sql(){ docker exec rumbarangay-beta-beta-db-1 psql -XAt -v ON_ERROR_STOP=1 -U po
 sql 'select name,checksum from schema_versions order by name' > "$RUNNER_TEMP/before"
 cmp -s "$RUNNER_TEMP/before" pipeline/schema.before || cmp "$RUNNER_TEMP/before" pipeline/schema.after
 sql "INSERT INTO players(username,email,password_hash) VALUES('Fixture','fixture@example.test','disabled')"
-bash services.sh deploy "$tag"
+docker save "rum-beta-web:$tag" "rum-beta-rooms:$tag" | gzip -1 > "$root/beta-release.tar.gz"
+bash pipeline/rehearse-broker.sh "$prior" "$tag" "$root/beta-release.tar.gz"
 [[ $(docker inspect -f '{{.Image}}' rumbarangay-beta-beta-web-1) != "$prior_web" ]]
 [[ $(docker inspect -f '{{.Image}}' rumbarangay-beta-beta-rooms-1) != "$prior_rooms" ]]
 bash proxy-test.sh
@@ -63,7 +64,6 @@ echo "PASS: actual previous image IDs restored with upgraded schema, account end
 bash services.sh stop "$tag"
 if [[ ${1:-release} == rehearsal ]]; then exit 0; fi
 cd "$root"
-docker save "rum-beta-web:$tag" "rum-beta-rooms:$tag" | gzip -1 > beta-release.tar.gz
 digest=$(sha256sum beta-release.tar.gz | cut -d' ' -f1)
 echo "release=$tag-$digest" >> "$GITHUB_OUTPUT"
-printf 'Rollback rehearsal passed. Previous source %s. Review release ID and create the independent permit before approval.\n\n    %s-%s\n' "$old" "$tag" "$digest" >> "$GITHUB_STEP_SUMMARY"
+printf 'Rollback rehearsal passed. Previous source %s. Review release ID and create the separate AWS permit before approval.\n\n    %s-%s\n' "$old" "$tag" "$digest" >> "$GITHUB_STEP_SUMMARY"

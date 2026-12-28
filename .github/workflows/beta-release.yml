@@ -2,41 +2,63 @@ name: Protected beta release
 on:
   push:
     branches: [beta-staging]
-    paths: [.github/workflows/beta-release.yml]
+    paths: [deploy/beta/pipeline/release.sha]
 permissions: {}
+concurrency:
+  group: rumbarangay-beta-live
+  cancel-in-progress: false
 jobs:
-  verify:
-    name: Verify beta OIDC only (no deployment)
-    if: github.repository == 'AngPayas055/rumbarangay' && github.ref == 'refs/heads/beta-staging' && github.ref_protected && vars.BETA_PIPELINE_ENABLED != 'true'
-    environment: beta-deploy
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
+  rehearse:
+    if: github.repository == 'AngPayas055/rumbarangay' && github.ref == 'refs/heads/beta-staging'
     permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      release: ${{ steps.pack.outputs.release }}
+      artifact: ${{ steps.archive.outputs.artifact-id }}
+      digest: ${{ steps.archive.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - id: pack
+        run: bash deploy/beta/pipeline/rehearse.sh
+      - id: archive
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: ${{ steps.pack.outputs.release }}
+          path: beta-release.tar.gz
+          compression-level: 0
+          retention-days: 2
+          if-no-files-found: error
+  deploy:
+    needs: rehearse
+    if: github.ref == 'refs/heads/beta-staging' && github.ref_protected && vars.BETA_PIPELINE_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: beta-deploy
+    permissions:
+      actions: read
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-          sparse-checkout: deploy/beta/pipeline/oidc.cjs
+          sparse-checkout: deploy/beta/pipeline
           sparse-checkout-cone-mode: false
-      - name: Verify protected claims and STS trust with an explicit deny-all session
+      - name: Transfer approved archive and wait for receipt
         env:
-          ROLE: ${{ vars.BETA_OIDC_CHECK_ROLE }}
-          AWS_REGION: ap-southeast-1
-          AWS_MAX_ATTEMPTS: 1
-        run: |
-          set -euo pipefail
-          [[ $ROLE =~ ^arn:aws:iam::([0-9]{12}):role/RumbarangayBetaDeploy$ ]]
-          account=${BASH_REMATCH[1]}
-          umask 077
-          export AWS_WEB_IDENTITY_TOKEN_FILE="$RUNNER_TEMP/beta.jwt"
-          trap 'rm -f -- "$AWS_WEB_IDENTITY_TOKEN_FILE"' EXIT
-          node deploy/beta/pipeline/oidc.cjs
-          arn=$(aws sts assume-role-with-web-identity --no-sign-request \
-            --role-arn "$ROLE" --role-session-name "Check-$GITHUB_RUN_ID" \
-            --web-identity-token "file://$AWS_WEB_IDENTITY_TOKEN_FILE" \
-            --duration-seconds 900 --policy '{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Action":"*","Resource":"*"}]}' \
-            --query AssumedRoleUser.Arn --output text)
-          [[ $arn == "arn:aws:sts::$account:assumed-role/RumbarangayBetaDeploy/Check-$GITHUB_RUN_ID" ]]
-          echo "PASS protected beta OIDC and STS role trust. No deployment."
+          BETA_ACCOUNT: ${{ vars.BETA_ACCOUNT }}
+          BETA_INSTANCE: ${{ vars.BETA_INSTANCE }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ needs.rehearse.outputs.release }}
+          ARTIFACT_ID: ${{ needs.rehearse.outputs.artifact }}
+          ZIP_HASH: ${{ needs.rehearse.outputs.digest }}
+        run: bash deploy/beta/pipeline/publish.sh

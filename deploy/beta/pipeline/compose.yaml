@@ -1,0 +1,72 @@
+name: rumbarangay-beta
+x-base: &base
+  restart: "no"
+  cpu_shares: 128
+  pids_limit: 128
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: json-file
+    options: {max-size: 3m, max-file: "2"}
+x-node: &node
+  <<: *base
+  user: "1000:1000"
+  cap_drop: [ALL]
+  mem_limit: 384m
+  memswap_limit: 384m
+  environment: &runtime
+    NODE_OPTIONS: --max-old-space-size=224
+x-check: &check
+  interval: 10s
+  timeout: 4s
+  retries: 6
+services:
+  beta-web:
+    <<: *node
+    image: rum-beta-web:${BETA_TAG:?immutable beta tag required}
+    pull_policy: never
+    cpus: 0.15
+    mem_limit: 256m
+    memswap_limit: 256m
+    networks: [ingress]
+    healthcheck:
+      <<: *check
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1))"]
+  beta-rooms:
+    <<: *node
+    image: rum-beta-rooms:${BETA_TAG:?immutable beta tag required}
+    pull_policy: never
+    cpus: 0.40
+    stop_grace_period: 40s
+    networks: [ingress, data, mail]
+    volumes: [outbox:/app/backend/outbox]
+    env_file: /home/ubuntu/rumbarangay-beta/private/runtime.env
+    environment:
+      <<: *runtime
+      FRONTEND_ORIGINS: https://beta.rumbarangay.com
+      TRUST_PROXY: "1"
+      UV_THREADPOOL_SIZE: "2"
+      GRACE_SECONDS: "60"
+      ACCOUNTS_ENABLED: "1"
+      RESULT_OUTBOX: /app/backend/outbox
+      SMTP_URL: smtp://beta-mail:1025
+      MAIL_FROM: RUMBARANGAY BETA <noreply@beta.invalid>
+    healthcheck:
+      <<: *check
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:2567/health').then(r=>process.exit(r.ok?0:1))"]
+  beta-migrate:
+    <<: *node
+    profiles: [maintenance]
+    read_only: true
+    volumes: ["/opt/rum-beta/migrations:/app/backend/migrations:ro"]
+    image: rum-beta-rooms:fc2ae7a9579098a6840f7926929bdcb15c297471-52048273516-1
+    pull_policy: never
+    networks: [data]
+    env_file: /home/ubuntu/rumbarangay-beta/private/migrate.env
+    command: [node, dist/backend/migrate.js]
+    cpus: 0.40
+networks:
+  ingress: {external: true, name: rumbarangay-beta_ingress}
+  data: {external: true, name: rumbarangay-beta_data}
+  mail: {external: true, name: rumbarangay-beta_mail}
+volumes:
+  outbox: {external: true, name: rumbarangay-beta_outbox}
