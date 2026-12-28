@@ -4,6 +4,10 @@ on:
     branches: [beta-staging]
     paths:
       - .github/workflows/beta-rehearsal.yml
+      - deploy/beta/validate.mjs
+      - deploy/beta/pipeline/rehearse-broker.sh
+      - deploy/beta/pipeline/broker.sh
+      - deploy/beta/pipeline/snapshot.sh
       - deploy/beta/pipeline/rehearse.sh
       - deploy/beta/pipeline/candidate.sha
       - deploy/beta/pipeline/previous.sha

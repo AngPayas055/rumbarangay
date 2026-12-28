@@ -220,20 +220,26 @@ try {
     const views = await Promise.all(
       [a, b].map(async (p, i) => {
         const inbox = await p.context().newPage();
-        const response = await inbox.goto(origin + "/beta/inbox");
-        assert.equal(response.status(), 200);
-        assert.match(response.headers()["cache-control"], /no-store/);
-        const html = await response.text();
+        // Forgot-password returns before the mail send completes. Only refresh
+        // the private inbox, never submit a second reset request.
         const links = inbox.locator('a[href^="/#' + purpose + '="]');
-        assert.equal(
-          await links.count(),
-          1,
-          "Expected one private " + purpose + " link per tester",
-        );
+        const otherEmail = i === 0 ? second.email : email;
+        let html;
+        const deadline = Date.now() + 10000;
+        for (;;) {
+          const response = await inbox.goto(origin + "/beta/inbox");
+          assert.equal(response.status(), 200);
+          assert.match(response.headers()["cache-control"], /no-store/);
+          html = await response.text();
+          assert(!html.includes(otherEmail));
+          const count = await links.count();
+          if (count === 1) break;
+          assert.equal(count, 0, "Duplicate private account links");
+          assert(Date.now() < deadline, "Missing private " + purpose + " link");
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        }
         const token = (await links.getAttribute("href")).split("=")[1];
         assert(/^[\w-]{43}$/.test(token));
-        const otherEmail = i === 0 ? second.email : email;
-        assert(!html.includes(otherEmail));
         // Test the server separately from the inbox's restrictive browser CSP.
         const session = (await p.context().cookies()).find(
           (c) => c.name === "__Host-rum_beta",
