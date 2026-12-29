@@ -349,9 +349,10 @@ export async function accountRequest(
           .for("update");
         if (!unchanged) return false;
         const blocked = await tx.execute(
-          sql`SELECT 1 FROM restrictions WHERE player_id=${player.id} AND (expires IS NULL OR expires>now())`,
+          sql`SELECT expires IS NULL AS banned FROM restrictions WHERE player_id=${player.id} AND (expires IS NULL OR expires>now())`,
         );
-        if (blocked.rows.length) return false;
+        if (blocked.rows.length)
+          return blocked.rows[0].banned ? "banned" : "suspended";
         await tx.delete(sessions).where(lt(sessions.expiresAt, new Date()));
         const old = sessionKey(req);
         if (old) await tx.delete(sessions).where(eq(sessions.digest, old));
@@ -362,6 +363,12 @@ export async function accountRequest(
         });
         return true;
       });
+      if (created === "banned") return fail(403, "This account is banned.");
+      if (created === "suspended")
+        return fail(
+          403,
+          "This account is temporarily suspended. Try again later.",
+        );
       if (!created) return fail(401, "Please sign in again.");
       setCookie(res, key);
       return reply(200, { ok: true });

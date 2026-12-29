@@ -1,3 +1,4 @@
+import { useBackdrop } from "./use-backdrop";
 import { useEffect, useRef, useState } from "react";
 import { useAccount, lobbyEndpoint, request } from "./accounts";
 import type { Room } from "colyseus.js";
@@ -420,6 +421,9 @@ export function Multiplayer({ close }: { close: () => void }) {
 
   const me = state?.players.find((p) => p.id === id);
   const host = state?.host === id;
+  const backdrop = useBackdrop(
+    !state && status === "Disconnected" ? close : undefined,
+  );
   if (status === "Reconnecting")
     return (
       <div className="netStatus reconnectPanel">
@@ -584,7 +588,7 @@ export function Multiplayer({ close }: { close: () => void }) {
     );
   if (open) return <Garage lobby />;
   return (
-    <div className="race-panel circuitScreen">
+    <div {...backdrop} className="race-panel circuitScreen">
       <div
         className={state ? "online" : "online roomPicker"}
         role="region"

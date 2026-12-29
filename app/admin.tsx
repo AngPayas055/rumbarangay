@@ -50,7 +50,7 @@ export function Admin({ close }: { close: () => void }) {
     }
   }
   return (
-    <section aria-label="Staff dashboard">
+    <div className="crewAdmin" role="region" aria-label="Staff dashboard">
       <div className="crewRow">
         <h2>Staff · {info?.staff}</h2>
         <button onClick={close}>Friends</button>
@@ -134,6 +134,6 @@ export function Admin({ close }: { close: () => void }) {
           ))}
         </>
       )}
-    </section>
+    </div>
   );
 }

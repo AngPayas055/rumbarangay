@@ -352,6 +352,11 @@ article {
   touch-action: pan-y;
   align-content: safe center;
 }
+article.settingsBackdrop {
+  inset: 0;
+  padding: max(8px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+}
 article > div {
   width: min(380px, 100%);
   margin: auto;
