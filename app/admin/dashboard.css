@@ -1,0 +1,237 @@
+.controlHQ {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  background:
+    radial-gradient(ellipse at top right, #103655, transparent 60%), #06101e;
+  color: #edf6ff;
+  font:
+    500 15px/1.5 Arial,
+    sans-serif;
+  overflow-wrap: anywhere;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.rcShell {
+  display: grid;
+  grid-template-columns: 218px 1fr;
+  max-width: 1520px;
+  margin: auto;
+  min-height: 100%;
+}
+.rcRail {
+  padding: 36px 16px;
+  border-right: 1px solid #203651;
+  background: #081525;
+}
+.rcBrand,
+.rcHead h1,
+.rcNum {
+  font:
+    1000 italic 22px/1 Arial,
+    sans-serif;
+  letter-spacing: -1px;
+}
+.rcBrand span,
+.rcNum {
+  color: #ffdc36;
+}
+.rcLinks {
+  display: grid;
+  gap: 6px;
+  margin: 42px 0;
+}
+.controlHQ button,
+.controlHQ input,
+.controlHQ select {
+  position: static;
+  transform: none;
+  touch-action: manipulation;
+  min-height: 44px;
+  background: #162d46;
+  color: white;
+  border: 1px solid #305170;
+  border-radius: 8px;
+  padding: 9px 13px;
+  font: 700 14px Arial;
+  letter-spacing: 0;
+  max-width: 100%;
+  margin: 2px;
+}
+.controlHQ button:hover,
+.controlHQ button:focus-visible {
+  border-color: #52ead8;
+}
+.controlHQ button:disabled {
+  opacity: 0.5;
+}
+.rcLinks button {
+  background: transparent;
+  text-align: left;
+  border-color: transparent;
+  white-space: nowrap;
+  color: #b6c9de;
+  margin: 0;
+}
+.rcLinks span {
+  font: 12px monospace;
+  margin-right: 12px;
+}
+.rcLinks button[aria-current] {
+  background: #ffdc36;
+  color: #071529;
+}
+.rcMain {
+  padding: clamp(16px, 4vw, 54px);
+  min-width: 0;
+}
+.rcHead,
+.rcAxis,
+.rcMetric,
+.rcRow,
+.controlHQ h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rcHead {
+  margin-bottom: 28px;
+}
+.rcHead h1 {
+  font-size: clamp(32px, 5vw, 60px);
+  margin-top: 10px;
+  letter-spacing: -2px;
+}
+.rcHead small,
+.rcMetric span,
+.controlHQ h2 span {
+  color: #5ce5d5;
+  font-weight: 800;
+}
+.rcMain fieldset,
+.rcStats,
+.rcSplit {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.rcStats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  color: #b6cbe2;
+}
+.rcSplit {
+  grid-template-columns: 1.4fr 1fr;
+}
+.rcBox {
+  background: linear-gradient(125deg, #122944, #0b1b31);
+  border: 1px solid #294462;
+  border-radius: 15px;
+  padding: clamp(14px, 2vw, 24px);
+  min-width: 0;
+}
+.rcStats .rcBox {
+  background:
+    repeating-linear-gradient(116deg, transparent 0 10px, #ffffff05 10px 12px),
+    #10253f;
+}
+.rcNum {
+  font-size: clamp(28px, 3vw, 48px);
+  margin-top: 13px;
+}
+.controlHQ h2 {
+  font: 900 italic 22px Arial;
+  margin-bottom: 16px;
+}
+.controlHQ h2 span,
+.rcAxis,
+.rcGraph span {
+  font: 12px monospace;
+}
+.rcGraph {
+  display: flex;
+  height: 145px;
+  gap: 2%;
+  border-bottom: 1px solid #46617c;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0 35px,
+    #ffffff0d 35px 36px
+  );
+}
+.rcGraph > div {
+  flex: 1;
+  align-self: flex-end;
+  text-align: center;
+  min-width: 0;
+}
+.rcGraph > div > div {
+  background: linear-gradient(#66fbe4, #1788aa);
+  border-radius: 4px 4px 0 0;
+}
+.rcGraph > div:last-child > div {
+  background: #ffdc36;
+}
+.rcAxis,
+.controlHQ p,
+.rcRail > a:last-child {
+  color: #a6bdd5;
+  margin: 9px 0;
+  font-size: 14px;
+}
+.rcMetric,
+.rcRow {
+  border-top: 1px solid #29425e;
+  padding: 9px 0;
+}
+.rcRow > div {
+  min-width: 0;
+}
+.controlHQ .rcAction {
+  border-color: #dcaa51;
+}
+@media (max-width: 960px) {
+  .rcShell {
+    display: block;
+  }
+  .rcRail {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding: 12px;
+  }
+  .rcLinks {
+    order: 3;
+    display: flex;
+    overflow: auto;
+    width: 100%;
+    margin: 8px 0 0;
+  }
+  .rcMain {
+    padding: 14px;
+  }
+  .rcHead {
+    margin-bottom: 12px;
+  }
+  .rcBrand {
+    font-size: 18px;
+  }
+}
+@media (max-width: 680px) {
+  .rcSplit {
+    grid-template-columns: 100%;
+  }
+  .rcStats {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .rcGraph span {
+    font-size: 10px;
+  }
+  .rcStats .rcBox {
+    font-size: 13px;
+  }
+}

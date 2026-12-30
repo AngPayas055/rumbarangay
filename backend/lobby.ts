@@ -199,9 +199,18 @@ export class RaceRoom extends Room {
       Date.now() < seat.until
     );
   }
+  private measuredHz: number | null = null;
   private publish() {
     const s = this.lobby;
     updateRoom({
+      live: () => ({
+        hz: s.driving ? this.measuredHz : null,
+        state: s.driving ? "Racing" : s.preparing ? "Preparing" : "Lobby",
+        drivers: s.players.map(
+          (p) => p.nickname + (p.online ? "" : " (offline)"),
+        ),
+        finished: s.driving ? (s.race?.results.length ?? 0) : 0,
+      }),
       code: this.roomId,
       track: s.circuit,
       count: s.players.length,
@@ -342,6 +351,9 @@ export class RaceRoom extends Room {
     // Keep the room clock running for lobby timers between races.
     drive.frame.countdown = rules.countdownMs;
     const started = performance.now() + rules.countdownMs;
+    this.measuredHz = null;
+    let ticks = 0,
+      sample = 0;
     let simulated = 0;
     this.timer = setInterval(() => {
       const now = performance.now() - started;
@@ -358,12 +370,18 @@ export class RaceRoom extends Room {
       const count = results.length;
       while (now - simulated >= interval) {
         drive.tick(simulated);
+        ticks++;
         simulated += interval;
         if (drive.complete) {
           this.finish();
           this.publish();
           return;
         }
+      }
+      if (now - sample >= 2000) {
+        this.measuredHz = Math.round((ticks * 1000) / (now - sample));
+        ticks = 0;
+        sample = now;
       }
       if (count !== results.length || secondsLeft !== drive.race.secondsLeft)
         this.publish();

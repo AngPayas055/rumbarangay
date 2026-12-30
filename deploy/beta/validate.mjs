@@ -1,3 +1,4 @@
+import { checkAdmin } from "./admin-check.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -57,7 +58,7 @@ const versions = docker(
   "-Atc",
   "select name from schema_versions order by name",
 );
-assert(versions.includes("006_moderation.sql"));
+assert(versions.includes("007_dashboard.sql"));
 console.log(
   "Migrations, private networks, volumes, ports and cgroup limits passed",
 );
@@ -318,6 +319,33 @@ try {
   await post("login", { login: second.username, password: otherNext }, 200, b);
   const social = (page, op, name, extra = {}) =>
     post("social", { op, name, ...extra }, 200, page);
+  await post("admin", { op: "dashboard" }, 403);
+  const staffSQL = (sql) =>
+    docker(
+      "exec",
+      service("db"),
+      "psql",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-U",
+      "postgres",
+      "-d",
+      "rum_beta",
+      "-c",
+      sql,
+    );
+  const adminPage = await a.context().newPage();
+  staffSQL(
+    "INSERT INTO staff_roles SELECT id,'admin' FROM players WHERE username='BetaQA'",
+  );
+  try {
+    await checkAdmin(adminPage, origin, second.username);
+  } finally {
+    staffSQL(
+      "DELETE FROM staff_roles WHERE player_id=(SELECT id FROM players WHERE username='BetaQA')",
+    );
+    await adminPage.close();
+  }
   await post("admin", { op: "dashboard" }, 403);
   assert.ok((await social(a, "request", second.username)).ok);
   assert.ok((await social(b, "accept", username)).ok);

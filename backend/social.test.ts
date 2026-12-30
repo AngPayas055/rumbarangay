@@ -89,6 +89,40 @@ test(
       assert.ok(
         "ok" in (await administer(ids[1], { op: "restore", name: names[2] })),
       );
+      const run = (i: number, op: string, extra = {}) =>
+        administer(ids[i], { op, ...extra });
+      for (const op of ["grant", "remove", "publish", "withdraw", "restore"]) {
+        assert.ok(
+          "error" in
+            (await run(0, op, {
+              name: names[2],
+              kind: "maintenance",
+              body: "Test",
+            })),
+        );
+      }
+      assert.ok("error" in (await run(1, "remove", { name: names[1] })));
+      assert.ok("ok" in (await run(1, "grant", { name: names[2] })));
+      assert.ok("staff" in (await run(2, "dashboard")));
+      assert.ok("error" in (await run(1, "ban", { name: names[2] })));
+      assert.ok("ok" in (await run(1, "remove", { name: names[2] })));
+      assert.ok("error" in (await run(2, "dashboard")));
+      assert.ok(
+        "error" in
+          (await run(1, "publish", { kind: "maintenance", body: " " })),
+      );
+      assert.ok(
+        "ok" in
+          (await run(1, "publish", { kind: "maintenance", body: "Test" })),
+      );
+      const view = await run(0, "dashboard", { name: names[2] });
+      assert.ok(
+        "history" in view &&
+          view.history?.length === 14 &&
+          view.notices?.[0].body === "Test" &&
+          view.profile.starts === 0,
+      );
+      assert.ok("ok" in (await run(1, "withdraw", { kind: "maintenance" })));
       const dashboard = await administer(ids[1], { op: "dashboard" });
       assert.ok("audit" in dashboard && (dashboard.audit?.length ?? 0) >= 3);
       assert.doesNotMatch(

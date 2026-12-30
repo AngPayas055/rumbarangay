@@ -1,3 +1,4 @@
+import { Notices } from "./admin";
 import { Install } from "./install";
 import { Feed, Rejoin } from "./multiplayer";
 import { useHud } from "../game/input";
@@ -124,6 +125,7 @@ export function ModeSelection({ settings }: { settings: () => void }) {
             &#9648;&#9648;&#9648; Garage <span>{selected} &#8599;</span>
           </button>
         </div>
+        <Notices />
         <div className="circuitTitle">
           <small>CHOOSE CIRCUIT</small>
           <Install />

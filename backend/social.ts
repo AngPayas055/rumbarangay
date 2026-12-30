@@ -4,6 +4,12 @@ import { z } from "zod";
 
 import type { ServerResponse } from "node:http";
 type RoomView = {
+  live?: () => {
+    hz: number | null;
+    state: string;
+    drivers: string[];
+    finished: number;
+  };
   code: string;
   track: string;
   full: boolean;

@@ -1,4 +1,4 @@
-import { administer, role } from "./admin";
+import { administer, role, notices } from "./admin";
 import { social, watch } from "./social";
 import { valid } from "../shared/controls";
 import { randomBytes, createHash } from "node:crypto";
@@ -192,7 +192,10 @@ export async function accountRequest(
   // Polling for a held seat must never exhaust the login/logout budget.
   if (
     !allowed(
-      (action === "watch" || action === "social"
+      (action === "watch" ||
+      action === "social" ||
+      action === "notices" ||
+      action === "admin"
         ? action + ":"
         : action === "recovery"
           ? "recovery:"
@@ -211,6 +214,7 @@ export async function accountRequest(
       if (text.length > 4096) return fail(413, "Request too large.");
     }
     const data: unknown = JSON.parse(text);
+    if (action === "notices") return reply(200, { notices: await notices() });
     if (action === "admin") {
       const p = await current(req);
       if (!p) return fail(403, "Access denied.");
