@@ -5,6 +5,8 @@ import { z } from "zod";
 import type { ServerResponse } from "node:http";
 type RoomView = {
   live?: () => {
+    guests: number;
+    latencies: string[];
     hz: number | null;
     state: string;
     drivers: string[];
@@ -110,6 +112,8 @@ const input = z
     body: z.string().optional(),
     message: z.string().optional(),
     before: z.string().optional(),
+    description: z.string().optional(),
+    race: z.boolean().optional(),
     reason: z.string().optional(),
   })
   .strict();
@@ -120,7 +124,12 @@ export async function social(id: string, raw: unknown) {
   const parsed = input.safeParse(raw);
   if (!parsed.success) return unavailable();
   const { op, name } = parsed.data;
+  // Short visits can fall entirely between periodic concurrency samples.
+  const firstVisit = !seen.has(id);
   seen.set(id, Date.now());
+  if (firstVisit)
+    void pool.query("INSERT INTO driver_activity VALUES ((now() at time zone 'Asia/Manila')::date, $1) ON CONFLICT DO NOTHING", [id])
+      .catch(() => console.error("Activity sample unavailable"));
   if (
     op !== "chat" &&
     !budget(id, op === "list" ? "list" : "actions", op === "list" ? 100 : 30)

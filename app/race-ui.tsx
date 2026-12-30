@@ -1,3 +1,4 @@
+import { request as accountRequest } from "./accounts";
 import { Notices } from "./admin";
 import { Install } from "./install";
 import { Feed, Rejoin } from "./multiplayer";
@@ -80,6 +81,14 @@ export function ModeSelection({ settings }: { settings: () => void }) {
     loading(true);
     failed(false);
     try {
+      const notices = await accountRequest("notices").catch(() => null);
+      const closed = notices?.notices?.find(
+        (n: { kind: string }) => n.kind === "Maintenance" || n.kind === "Draining",
+      );
+      if (closed) {
+        if (!controller.signal.aborted) window.alert(closed.body);
+        return;
+      }
       const track = await loadTrack(rules, controller.signal);
       if (!controller.signal.aborted) choose(mode, track, difficulty);
     } catch {

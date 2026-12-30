@@ -1,3 +1,6 @@
+import { cases, updateCase } from "./cases";
+import { telemetry, analytics } from "./telemetry";
+import { readWindow, schedule } from "./maintenance";
 import { statfs } from "node:fs/promises";
 let last = process.cpuUsage(),
   start = performance.now(),
@@ -22,9 +25,19 @@ async function monitor() {
   };
 }
 const noticeQuery =
-  "SELECT kind,body,expires FROM race_notices WHERE expires>now() ORDER BY kind DESC";
+  "SELECT kind,body,expires FROM race_notices WHERE publish_at<=now() AND expires>now() ORDER BY kind DESC";
 export async function notices() {
-  return (await pool.query(noticeQuery)).rows;
+  const list = (await pool.query(noticeQuery)).rows;
+  const { window: w, phase } = await readWindow();
+  if (w && (Date.now() >= +w.publish_at || phase !== "Scheduled"))
+    list.unshift({
+      kind: phase,
+      body: w.message,
+      starts: w.starts,
+      estimate: w.estimate,
+      drain: w.drain,
+    });
+  return list;
 }
 import { pool } from "./database";
 import { z } from "zod";
@@ -36,13 +49,34 @@ const query = z
       "suspend",
       "ban",
       "restore",
-      "close",
+      "assign",
+      "note",
+      "investigate",
+      "resolve",
+      "dismiss",
+      "warn",
+      "schedule",
+      "extend",
+      "cancel",
+      "emergency",
+      "reopen",
       "grant",
       "remove",
       "publish",
       "withdraw",
     ]),
-    kind: z.enum(["announcement", "maintenance"]).optional(),
+    kind: z.literal("announcement").optional(),
+    detail: z.string().trim().min(3).max(500).optional(),
+    page: z.number().int().min(0).max(10000).optional(),
+    term: z.string().trim().max(80).optional(),
+    category: z.enum(["Spam", "Cheating", "Abuse", "Harassment"]).optional(),
+    status: z
+      .enum(["Pending", "Investigating", "Resolved", "Dismissed"])
+      .optional(),
+    publishAt: z.string().datetime().optional(),
+    starts: z.string().datetime().optional(),
+    end: z.string().datetime().optional(),
+    drain: z.number().int().min(0).max(1440).optional(),
     body: z.string().trim().min(1).max(180).optional(),
     name: z
       .string()
@@ -73,7 +107,17 @@ export async function administer(id: string, raw: unknown) {
     ).rows[0]?.role;
     if (
       !staff ||
-      (!["dashboard", "suspend", "close"].includes(op) && staff !== "admin")
+      (![
+        "dashboard",
+        "warn",
+        "suspend",
+        "assign",
+        "note",
+        "investigate",
+        "resolve",
+        "dismiss",
+      ].includes(op) &&
+        staff !== "admin")
     )
       return deny;
     if (op === "dashboard") {
@@ -85,19 +129,17 @@ export async function administer(id: string, raw: unknown) {
         "SELECT username,count(*) OVER() AS total FROM players WHERE id=ANY($1::uuid[]) ORDER BY username LIMIT 100",
         [onlineIds()],
       );
-      const reports = await c.query(
-        "SELECT r.id,p.username,b.username reporter,reason,created FROM player_reports r JOIN players p ON p.id=r.target JOIN players b ON b.id=r.reporter WHERE NOT closed ORDER BY created DESC LIMIT 50",
-      );
+      const reports = await cases(c, parsed.data);
       const audit = await c.query(
-        "SELECT a.username actor,t.username target,action,created FROM staff_events e LEFT JOIN players a ON a.id=e.actor LEFT JOIN players t ON t.id=e.target ORDER BY e.id DESC LIMIT 50",
+        "SELECT a.username actor,t.username target,action,created,detail,report_id FROM staff_events e LEFT JOIN players a ON a.id=e.actor LEFT JOIN players t ON t.id=e.target ORDER BY e.id DESC LIMIT 50",
       );
       const roster = await c.query(
         "SELECT username,role FROM players JOIN staff_roles ON player_id=id ORDER BY role,username",
       );
       const history =
-        await c.query(`WITH days AS (SELECT (now() at time zone 'UTC')::date-i AS day FROM generate_series(0,13) i)
-SELECT to_char(day,'MM/DD') AS "day",count(DISTINCT race_id)::int races FROM days
-LEFT JOIN races ON (started_at at time zone 'UTC')::date=day
+        await c.query(`WITH days AS (SELECT (now() at time zone 'Asia/Manila')::date-i AS day FROM generate_series(0,13) i)
+SELECT to_char(day,'MM/DD') AS "day",(SELECT count(*) FROM players WHERE (created_at at time zone 'Asia/Manila')::date=day) registrations,count(DISTINCT race_id)::int races FROM days
+LEFT JOIN races ON (started_at at time zone 'Asia/Manila')::date=day
 LEFT JOIN race_results ON race_id=races.id AND status='finished' GROUP BY day ORDER BY day`);
       const profile = name
         ? (
@@ -117,7 +159,9 @@ count(*) FILTER(WHERE status<>'finished')::int dnf FROM race_results JOIN player
         roster: roster.rows,
         history: history.rows,
         profile,
-        notices: (await c.query(noticeQuery)).rows,
+        notices: (
+          await c.query("SELECT * FROM race_notices WHERE expires>now()")
+        ).rows,
         players: players.rows.map((p) => ({
           name: p.username,
           role: p.role,
@@ -135,7 +179,16 @@ count(*) FILTER(WHERE status<>'finished')::int dnf FROM race_results JOIN player
           racing: r.racing,
           public: r.public,
         })),
-        reports: reports.rows,
+        reports: reports.slice(0, 10),
+        more: reports.length > 10,
+        maintenance: await readWindow(c),
+        metrics: telemetry(),
+        analytics: (await c.query(analytics)).rows[0],
+        tracks: (
+          await c.query(
+            "SELECT circuit,count(*) races FROM races GROUP BY circuit ORDER BY races DESC",
+          )
+        ).rows,
         audit: audit.rows,
         health: {
           ...stats.rows[0],
@@ -158,13 +211,29 @@ count(*) FILTER(WHERE status<>'finished')::int dnf FROM race_results JOIN player
     }
     let target: string | null;
     let action: string = op;
-    if (op === "publish" || op === "withdraw") {
+    const d = parsed.data;
+    let detail = d.detail;
+    if (["assign", "note", "investigate", "resolve", "dismiss"].includes(op)) {
+      if (!(await updateCase(c, id, d))) return deny;
+      await c.query("COMMIT");
+      committed = true;
+      return { ok: true };
+    }
+    if (["schedule", "cancel", "extend", "reopen", "emergency"].includes(op)) {
+      if (!(await schedule(c, d))) return deny;
+      target = null;
+      action = "maintenance " + op;
+      detail = JSON.stringify(d);
+    } else if (op === "publish" || op === "withdraw") {
+      detail = JSON.stringify(d);
       if (!kind) return deny;
       if (op === "publish") {
-        if (!body) return deny;
+        if (!body || !d.end) return deny;
+        const begin = d.publishAt ? Date.parse(d.publishAt) : Date.now();
+        if (Date.parse(d.end) <= Math.max(Date.now(), begin)) return deny;
         await c.query(
-          "INSERT INTO race_notices VALUES($1,$2,now()+interval '24 hours') ON CONFLICT(kind) DO UPDATE SET body=excluded.body,expires=excluded.expires",
-          [kind, body],
+          "INSERT INTO race_notices(kind,body,publish_at,expires) VALUES($1,$2,$3,$4) ON CONFLICT(kind) DO UPDATE SET body=excluded.body,publish_at=excluded.publish_at,expires=excluded.expires",
+          [kind, body, new Date(begin), d.end],
         );
       } else if (
         !(await c.query("DELETE FROM race_notices WHERE kind=$1", [kind]))
@@ -173,24 +242,27 @@ count(*) FILTER(WHERE status<>'finished')::int dnf FROM race_results JOIN player
         return deny;
       target = null;
       action += " " + kind;
-    } else if (op === "close") {
-      const r = await c.query(
-        "UPDATE player_reports SET closed=true WHERE id=$1 AND NOT closed RETURNING target",
-        [report],
-      );
-      if (!r.rowCount) return deny;
-      target = r.rows[0].target;
-      action += " report " + report;
     } else {
+      if (!detail) return deny;
       const r = await c.query(
         "SELECT id FROM players WHERE lower(username)=lower($1) AND id<>$2 AND NOT EXISTS(SELECT FROM staff_roles WHERE player_id=players.id) FOR UPDATE",
         [name, id],
       );
       if (!r.rowCount) return deny;
       target = r.rows[0].id;
+      if (
+        report &&
+        !(
+          await c.query(
+            "SELECT 1 FROM player_reports WHERE id=$1 AND target=$2 AND NOT closed",
+            [report, target],
+          )
+        ).rowCount
+      )
+        return deny;
       if (op === "restore")
         await c.query("DELETE FROM restrictions WHERE player_id=$1", [target]);
-      else {
+      else if (op !== "warn") {
         const result = await c.query(
           "INSERT INTO restrictions VALUES($1,CASE WHEN $2='ban' THEN NULL ELSE now()+interval '24 hours' END) ON CONFLICT(player_id) DO UPDATE SET expires=excluded.expires WHERE restrictions.expires IS NOT NULL",
           [target, op],
@@ -200,8 +272,8 @@ count(*) FILTER(WHERE status<>'finished')::int dnf FROM race_results JOIN player
       }
     }
     await c.query(
-      "INSERT INTO staff_events(actor,target,action) VALUES($1,$2,$3)",
-      [id, target, action],
+      "INSERT INTO staff_events(actor,target,action,detail,report_id) VALUES($1,$2,$3,$4,$5)",
+      [id, target, action, detail, report],
     );
     await c.query("COMMIT");
     committed = true;

@@ -8,7 +8,9 @@ export async function checkAdmin(page, origin, driver) {
     [390, 844],
   ]) {
     await page.setViewportSize({ width, height });
-    await expect(page.getByText("Server telemetry")).toBeVisible();
+    await expect(
+      page.getByText("Player activity", { exact: true }),
+    ).toBeVisible();
     for (const tab of [
       "Players",
       "Live rooms",

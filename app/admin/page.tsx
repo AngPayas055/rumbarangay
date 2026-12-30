@@ -14,8 +14,9 @@ const tabs = [
   "Notices",
   "Audit log",
 ];
-const date = (s: string) => new Date(s).toLocaleString();
+import { date, Metrics, Schedule, Cases, type Query } from "./operations";
 export default function RaceControl() {
+  const [q, change] = useState<Query>({ page: 0 });
   const [loadedFilter, loaded] = useState("");
   const [data, set] = useState<Dashboard>(),
     [tab, select] = useState("Overview"),
@@ -34,6 +35,7 @@ export default function RaceControl() {
       try {
         const result = await request("admin", {
           op: "dashboard",
+          ...q,
           name: filter || undefined,
         });
         if (active) {
@@ -56,12 +58,19 @@ export default function RaceControl() {
       active = false;
       clearTimeout(timer);
     };
-  }, [filter, revision, busy]);
+  }, [filter, revision, busy, q]);
   async function act(
     op: string,
     label: string,
-    details: Record<string, string>,
+    details: Record<string, unknown>,
   ) {
+    if (["warn", "suspend", "ban", "restore"].includes(op) && !details.detail) {
+      const reason = window.prompt(
+        "Reason (3–500 characters). Warning reasons are visible to the driver.",
+      );
+      if (!reason || reason.trim().length < 3 || reason.length > 500) return;
+      details = { ...details, detail: reason };
+    }
     if (busy || !window.confirm(label + "?")) return;
 
     lock(true);
@@ -98,6 +107,7 @@ export default function RaceControl() {
           </div>
           <div>
             {r.live?.state}
+            <p>{r.live?.latencies.join(" · ")}</p>
             {r.racing && (
               <p>
                 {r.live?.finished} results ·{" "}
@@ -141,6 +151,12 @@ export default function RaceControl() {
           <div className="rcHead">
             <div>
               <small>
+                {data && (
+                  <span className="rcEnv">
+                    {data.metrics.build.toUpperCase()} ·{" "}
+                    {data.metrics.commit.slice(0, 8)} · PHT
+                  </span>
+                )}{" "}
                 RACE CONTROL / {data?.staff.toUpperCase() ?? "STAFF ONLY"}
               </small>
               <h1>{data ? tab : "Race control"}</h1>
@@ -178,7 +194,7 @@ export default function RaceControl() {
                   <div className="rcSplit">
                     <div className="rcBox">
                       <h2>
-                        Race history <span>14 days · UTC</span>
+                        Race history <span>14 days · PHT</span>
                       </h2>
                       <div className="rcGraph">
                         {data.history.map((d) => (
@@ -208,7 +224,7 @@ export default function RaceControl() {
                       </p>
                     </div>
                     <div className="rcBox">
-                      <h2>Server telemetry</h2>
+                      <h2>{data.metrics.build} · backend</h2>
                       {Object.entries({
                         "CPU · one core":
                           h.cpu == null ? "Sampling" : h.cpu + "%",
@@ -227,6 +243,7 @@ export default function RaceControl() {
                     </div>
                   </div>
                   {rooms}
+                  <Metrics data={data} />
                 </>
               )}
               {tab === "Live rooms" && rooms}
@@ -281,7 +298,10 @@ export default function RaceControl() {
                             {!p.role &&
                               [
                                 ...(p.status === "Active"
-                                  ? [["suspend", "Suspend 24h"]]
+                                  ? [
+                                      ["warn", "Warn"],
+                                      ["suspend", "Suspend 24h"],
+                                    ]
                                   : []),
                                 ...(admin
                                   ? [
@@ -315,37 +335,13 @@ export default function RaceControl() {
                 </div>
               )}
               {tab === "Reports" && (
-                <div className="rcBox">
-                  <h2>Open reports · latest 50</h2>
-                  {!data.reports.length && <p>Queue clear</p>}
-                  {data.reports.map((r) => (
-                    <div key={r.id} className="rcRow">
-                      <div>
-                        <button onClick={() => player(r.username)}>
-                          @{r.username}
-                        </button>{" "}
-                        {r.reason}
-                        <p>
-                          Reported by @{r.reporter} · {date(r.created)}
-                        </p>
-                      </div>
-                      <button
-                        onClick={() =>
-                          act(
-                            "close",
-                            "Close " +
-                              r.reason +
-                              " report against @" +
-                              r.username,
-                            { report: r.id },
-                          )
-                        }
-                      >
-                        Resolve
-                      </button>
-                    </div>
-                  ))}
-                </div>
+                <Cases
+                  data={data}
+                  q={q}
+                  change={change}
+                  act={act}
+                  player={player}
+                />
               )}
               {tab === "Staff" && (
                 <div className="rcBox">
@@ -378,59 +374,7 @@ export default function RaceControl() {
                   ))}
                 </div>
               )}
-              {tab === "Notices" && (
-                <div className="rcBox">
-                  <h2>Menu notices</h2>
-                  <p>
-                    Visible to all drivers for 24 hours. Publishing replaces the
-                    same type. Maintenance notices do not stop races.
-                  </p>
-                  {admin && (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const f = new FormData(e.currentTarget);
-                        void act("publish", "Publish this notice to everyone", {
-                          kind: String(f.get("kind")),
-                          body: String(f.get("body")),
-                        });
-                      }}
-                    >
-                      <select aria-label="Type" name="kind">
-                        <option value="announcement">Announcement</option>
-                        <option value="maintenance">Maintenance</option>
-                      </select>
-                      <input
-                        required
-                        name="body"
-                        aria-label="Notice"
-                        placeholder="Message to drivers"
-                        maxLength={180}
-                      />
-                      <button>Publish</button>
-                    </form>
-                  )}
-                  {data.notices.map((n) => (
-                    <div className="rcRow" key={n.kind}>
-                      <div>
-                        <strong>{n.kind}</strong> · {n.body}
-                        <p>Expires {date(n.expires)}</p>
-                      </div>
-                      {admin && (
-                        <button
-                          onClick={() =>
-                            act("withdraw", "Withdraw current " + n.kind, {
-                              kind: n.kind,
-                            })
-                          }
-                        >
-                          Withdraw
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
+              {tab === "Notices" && <Schedule data={data} act={act} />}
               {tab === "Audit log" && (
                 <div className="rcBox">
                   <h2>Staff activity · latest 50</h2>
@@ -441,7 +385,9 @@ export default function RaceControl() {
                         {a.actor ?? "Former staff"} ·{" "}
                         <strong>{a.action}</strong> {a.target}
                       </div>
-                      <p>{date(a.created)}</p>
+                      <p>
+                        {date(a.created)} · {a.report_id} {a.detail}
+                      </p>
                     </div>
                   ))}
                 </div>

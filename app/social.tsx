@@ -158,24 +158,7 @@ function Panel({ visible }: { visible: boolean }) {
                           Add friend
                         </button>
                         <button onClick={() => act("block", n)}>Block</button>
-                        <button
-                          onClick={async () => {
-                            if (confirm("Report @" + n + " for cheating?")) {
-                              try {
-                                const r = await request("social", {
-                                  op: "report",
-                                  name: n,
-                                  reason: "Cheating",
-                                });
-                                say(r.ok ? "Reported" : r.error);
-                              } catch {
-                                say("Report failed");
-                              }
-                            }
-                          }}
-                        >
-                          Report
-                        </button>
+                        <Report name={n} say={say} />
                       </div>
                     ))}
                   {state.blocked.map((n) => (
@@ -357,26 +340,7 @@ function Chat({
               })}
             </small>
             <div>{m.body}</div>
-            {!m.mine && (
-              <button
-                onClick={async () => {
-                  if (!confirm("Report this message for abuse?")) return;
-                  try {
-                    const r = await request("social", {
-                      op: "report",
-                      name,
-                      reason: "Abuse",
-                      message: m.id,
-                    });
-                    say(r.ok ? "Message reported" : r.error);
-                  } catch {
-                    say("Report failed");
-                  }
-                }}
-              >
-                Report
-              </button>
-            )}
+            {!m.mine && <Report name={name} message={m.id} say={say} />}
           </div>
         ))}
       </div>
@@ -418,5 +382,72 @@ function Chat({
       </form>
       <p role="status">{notice}</p>
     </div>
+  );
+}
+
+function Report({
+  name,
+  message,
+  say,
+}: {
+  name: string;
+  message?: string;
+  say: (s: string) => void;
+}) {
+  const modal = useRef<HTMLDialogElement>(null);
+  return (
+    <>
+      <button onClick={() => modal.current?.showModal()}>Report</button>
+      <dialog ref={modal} className="reportDriver">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            modal.current?.close();
+            try {
+              const r = await request("social", {
+                op: "report",
+                name,
+                message,
+                reason: f.get("reason"),
+                description: f.get("description"),
+                race: f.has("race"),
+              });
+              say(r.ok ? "Reported" : r.error);
+            } catch {
+              say("Report failed");
+            }
+          }}
+        >
+          <h2>Report @{name}</h2>
+          <select
+            aria-label="Category"
+            name="reason"
+            defaultValue={message ? "Abuse" : "Cheating"}
+          >
+            {["Cheating", "Abuse", "Spam", "Harassment"].map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+          <textarea
+            aria-label="Description"
+            name="description"
+            maxLength={500}
+            placeholder="What happened?"
+          />
+          {message ? (
+            <p>The selected message will be shared with staff.</p>
+          ) : (
+            <label>
+              <input type="checkbox" name="race" /> Attach latest shared race
+            </label>
+          )}
+          <button type="button" onClick={() => modal.current?.close()}>
+            Cancel
+          </button>
+          <button>Submit report</button>
+        </form>
+      </dialog>
+    </>
   );
 }

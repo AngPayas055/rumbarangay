@@ -53,6 +53,7 @@ export const races = pgTable("races", {
   id: uuid("id").primaryKey(),
   circuit: text("circuit").$type<Circuit>().notNull(),
   startedAt: date("started_at"),
+  durationMs: integer("duration_ms"),
   competitors: smallint("competitors").notNull(),
 });
 export const results = pgTable("race_results", {

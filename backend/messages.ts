@@ -5,6 +5,8 @@ const action = z
     op: z.enum(["block", "unblock", "report", "send", "chat"]),
     name: z.string(),
     body: z.string().trim().min(1).max(500).optional(),
+    description: z.string().trim().max(500).optional(),
+    race: z.boolean().optional(),
     reason: z.enum(["Spam", "Harassment", "Cheating", "Abuse"]).optional(),
     message: z
       .string()
@@ -48,9 +50,47 @@ export async function message(pair: string[], raw: unknown) {
       }
       if (op === "report") {
         if (!reason) return denied;
+        await client.query(
+          "SELECT pg_advisory_xact_lock(hashtextextended($1,8))",
+          [pair[0]],
+        );
+        if (
+          (
+            await client.query(
+              "SELECT count(*)>=10 limited FROM player_reports WHERE reporter=$1 AND created>now()-interval '1 hour'",
+              [pair[0]],
+            )
+          ).rows[0].limited
+        )
+          return denied;
+        const race = parsed.data.race
+          ? (
+              await client.query(
+                "SELECT r.id FROM races r JOIN race_results a ON a.race_id=r.id JOIN race_results b ON b.race_id=r.id WHERE a.player_id=$1 AND b.player_id=$2 ORDER BY started_at DESC LIMIT 1",
+                pair,
+              )
+            ).rows[0]?.id
+          : null;
+        if (parsed.data.race && !race)
+          return { error: "No shared race found." };
+        if (
+          (
+            await client.query(
+              "SELECT 1 FROM player_reports WHERE reporter=$1 AND target=$2 AND message_id IS NOT DISTINCT FROM $3::bigint AND race_id IS NOT DISTINCT FROM $4::uuid AND (NOT closed OR created>now()-interval '1 day') LIMIT 1",
+              [...pair, message ?? null, race],
+            )
+          ).rowCount
+        )
+          return { error: "Already reported." };
         const r = await client.query(
-          "INSERT INTO player_reports(reporter,target,message_id,reason) SELECT $1,$2,$3,$4 WHERE $3::bigint IS NULL OR EXISTS(SELECT FROM direct_messages WHERE id=$3 AND recipient=$1 AND sender=$2) ON CONFLICT DO NOTHING",
-          [...pair, message ?? null, reason],
+          "INSERT INTO player_reports(reporter,target,message_id,reason,description,race_id) SELECT $1,$2,$3,$4,$5,$6 WHERE $3::bigint IS NULL OR EXISTS(SELECT FROM direct_messages WHERE id=$3 AND recipient=$1 AND sender=$2) ON CONFLICT DO NOTHING",
+          [
+            ...pair,
+            message ?? null,
+            reason,
+            parsed.data.description ?? "",
+            race,
+          ],
         );
         return r.rowCount ? { ok: true } : denied;
       }

@@ -1,3 +1,5 @@
+import { startSamples } from "./telemetry";
+import { admit } from "./maintenance";
 import build from "./build-info.json";
 import { createServer } from "node:http";
 import { isIP } from "node:net";
@@ -10,6 +12,7 @@ import { accountRequest, identify } from "./accounts";
 import { startOutbox } from "./history";
 
 startOutbox();
+startSamples();
 const port = z.coerce
   .number()
   .int()
@@ -149,6 +152,8 @@ http.on("request", async (req, res) => {
         return fail("Sign in again");
       return reply(await matchMaker.reconnect(id, token));
     }
+    if (!(await admit()))
+      return fail("Maintenance window. New rooms and races are paused.");
     const member = z
       .object({ account: z.literal(true), kart: guest.shape.kart })
       .strict()

@@ -282,6 +282,7 @@ export function Multiplayer({ close }: { close: () => void }) {
         room.onMessage("frame", (frame) => {
           if (current.active) useNetwork.getState().drive?.receive(frame);
         });
+        room.onMessage("probe", (stamp) => room.send("echo", stamp));
         room.onMessage("pong", (stamp) =>
           setPing(Math.round(performance.now() - stamp)),
         );

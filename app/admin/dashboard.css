@@ -235,3 +235,57 @@
     font-size: 13px;
   }
 }
+
+.controlHQ textarea {
+  display: block;
+  width: 100%;
+  min-height: 84px;
+  background: #091930;
+  border: 1px solid #335376;
+  color: white;
+  padding: 12px;
+  border-radius: 9px;
+  margin: 12px 0;
+}
+.rcFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 10px;
+  padding: 14px 0;
+}
+.rcFields input {
+  display: block;
+  color-scheme: dark;
+  width: 100%;
+  min-width: 0;
+}
+.rcCase {
+  margin-bottom: 14px;
+}
+.rcCase blockquote {
+  white-space: pre-wrap;
+  border-left: 3px solid #ffda35;
+  padding: 12px;
+  background: #071729;
+}
+.rcEnv {
+  display: inline-block;
+  padding: 6px 9px;
+  background: #ffdb38;
+  color: #061728;
+  letter-spacing: 1px;
+  border-radius: 5px;
+}
+.rcSpark {
+  display: flex;
+  align-items: end;
+  gap: 2px;
+  height: 58px;
+  background: #071729;
+  margin: 6px 0 12px;
+}
+.rcSpark > div {
+  background: linear-gradient(#55efda, #247aaf);
+  flex: 1;
+  max-width: 36px;
+}

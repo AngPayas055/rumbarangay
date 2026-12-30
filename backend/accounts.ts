@@ -214,7 +214,21 @@ export async function accountRequest(
       if (text.length > 4096) return fail(413, "Request too large.");
     }
     const data: unknown = JSON.parse(text);
-    if (action === "notices") return reply(200, { notices: await notices() });
+    if (action === "notices") {
+      const items = await notices(),
+        p = await current(req);
+      if (p) {
+        const { pool } = await import("./database");
+        const warning = (
+          await pool.query(
+            "SELECT detail FROM staff_events WHERE action='warn' AND target=$1 AND created>now()-interval '24 hours' ORDER BY id DESC LIMIT 1",
+            [p.id],
+          )
+        ).rows[0];
+        if (warning) items.push({ kind: "Warning", body: warning.detail });
+      }
+      return reply(200, { notices: items });
+    }
     if (action === "admin") {
       const p = await current(req);
       if (!p) return fail(403, "Access denied.");

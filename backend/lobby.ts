@@ -1,3 +1,4 @@
+import { admit, running } from "./maintenance";
 import { updateRoom, rooms as socialRooms } from "./social";
 import { rules } from "../game/gates";
 import { validSeats, type Identity } from "./accounts";
@@ -118,7 +119,20 @@ export class RaceRoom extends Room {
       loaded: 0,
       grace,
     };
+    this.clock.setInterval(() => {
+      for (const client of this.clients) {
+        const at = performance.now();
+        this.probes.set(client, { at });
+        client.send("probe", at);
+      }
+    }, 5000);
     this.onMessage("*", (client, channel, data) => {
+      if (channel === "echo") {
+        const probe = this.probes.get(client);
+        if (probe && probe.at === data && probe.ms === undefined)
+          probe.ms = Math.round(performance.now() - probe.at);
+        return;
+      }
       if (channel === "input" || channel === "ping") {
         let budget = this.traffic.get(client);
         if (!budget || Date.now() >= budget.until) {
@@ -199,11 +213,26 @@ export class RaceRoom extends Room {
       Date.now() < seat.until
     );
   }
+  private probes = new WeakMap<Client, { at: number; ms?: number }>();
   private measuredHz: number | null = null;
   private publish() {
     const s = this.lobby;
     updateRoom({
       live: () => ({
+        guests: s.players.filter((p) => p.online && !this.members.has(p.id))
+          .length,
+        latencies: this.clients.flatMap((c) => {
+          const ms = this.probes.get(c)?.ms;
+          return ms === undefined
+            ? []
+            : [
+                (s.players.find((p) => p.id === c.sessionId)?.nickname ??
+                  "Driver") +
+                  " " +
+                  ms +
+                  " ms",
+              ];
+        }),
         hz: s.driving ? this.measuredHz : null,
         state: s.driving ? "Racing" : s.preparing ? "Preparing" : "Lobby",
         drivers: s.players.map(
@@ -338,10 +367,22 @@ export class RaceRoom extends Room {
         return;
       }
     }
+    const allowed = await admit(rules.countdownMs);
+    if (this.drive !== drive) return;
+    if (
+      !allowed ||
+      [...this.members.values()].some((m) => racing.has(m.playerId))
+    ) {
+      this.cancel();
+      this.broadcast("notice", "Maintenance scheduled. New races are paused.");
+      this.publish();
+      return;
+    }
     for (const m of this.members.values()) racing.set(m.playerId, this);
+    running.add(this.roomId);
     this.record = startRecording(this.lobby, this.members);
     this.startDriving(drive);
-    if (this.members.size) this.publish();
+    this.publish();
   }
   private startDriving(drive: Driving) {
     this.lobby.driving = true;
@@ -397,6 +438,7 @@ export class RaceRoom extends Room {
       delete this.lobby.race.secondsLeft;
       this.record?.(this.lobby.race.results);
     }
+    running.delete(this.roomId);
     this.record = undefined;
     this.lobby.players.forEach((p) => (p.ready = false));
     this.cancel();
@@ -407,12 +449,17 @@ export class RaceRoom extends Room {
     this.lobby.preparing = false;
     void this.unlock();
   }
-  onJoin(
+  async onJoin(
     c: Client,
     { player, identity }: { player: Guest; identity?: Identity },
   ) {
     const s = this.lobby;
-    if (s.preparing || s.driving || s.players.length >= this.maxClients)
+    if (
+      !(await admit()) ||
+      s.preparing ||
+      s.driving ||
+      s.players.length >= this.maxClients
+    )
       throw Error("Room full or preparing");
     if (identity) {
       if (
@@ -468,6 +515,7 @@ export class RaceRoom extends Room {
     this.publish();
   }
   onDispose() {
+    running.delete(this.roomId);
     this.releaseAccounts();
     clearInterval(this.timer);
     socialRooms.delete(this.roomId);

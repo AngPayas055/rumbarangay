@@ -223,3 +223,37 @@
     padding: 6px 10px;
   }
 }
+
+dialog.reportDriver {
+  margin: auto;
+  background: #0d2341;
+  color: white;
+  padding: 18px;
+  border: 1px solid #55dfd9;
+  border-radius: 16px;
+  max-height: 90dvh;
+  width: min(400px, 94vw);
+  overflow: auto;
+}
+.reportDriver::backdrop {
+  background: #020913be;
+}
+dialog.reportDriver form {
+  display: grid;
+  gap: 10px;
+}
+dialog.reportDriver :is(textarea, select) {
+  background: #182f4e;
+  color: white;
+  font: 16px Arial;
+  padding: 10px;
+  width: 100%;
+}
+dialog.reportDriver input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+}
+dialog.reportDriver button {
+  position: static;
+  touch-action: manipulation;
+}

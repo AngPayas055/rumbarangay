@@ -1,5 +1,8 @@
+import { rules } from "../game/gates";
 import { randomUUID } from "node:crypto";
 import {
+  accessSync,
+  constants,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -98,6 +101,7 @@ export function startRecording(
   const ids = new Map(
     [...members].map(([seat, member]) => [seat, member.playerId]),
   );
+  const green = performance.now() + rules.countdownMs;
   const race = {
     id: randomUUID(),
     circuit: lobby.circuit,
@@ -124,7 +128,13 @@ export function startRecording(
             },
       );
     }
-    enqueue({ race, rows });
+    enqueue({
+      race: {
+        ...race,
+        durationMs: Math.max(0, Math.round(performance.now() - green)),
+      },
+      rows,
+    });
   };
 }
 
@@ -140,7 +150,23 @@ export async function persist({ race, rows }: RecordBatch) {
 }
 
 const directory = process.env.RESULT_OUTBOX || ".race-outbox";
-let draining = false;
+let draining = false,
+  directWrites = 0;
+export function queueClear() {
+  if (!enabled) return true;
+  try {
+    accessSync(directory, constants.W_OK);
+    return (
+      !draining &&
+      !directWrites &&
+      readdirSync(directory).every(
+        (f) => !f.endsWith(".json") && !f.endsWith(".tmp"),
+      )
+    );
+  } catch {
+    return false;
+  }
+}
 export async function drain() {
   if (draining || !enabled) return;
   draining = true;
@@ -179,8 +205,11 @@ function enqueue(batch: RecordBatch) {
       "Result spool unavailable, attempting direct write",
       batch.race.id,
     );
-    void persist(batch).catch(() =>
-      console.error("FAILED to store race", batch.race.id),
-    );
+    directWrites++;
+    void persist(batch)
+      .then(() => {
+        directWrites--;
+      })
+      .catch(() => console.error("FAILED to store race", batch.race.id));
   }
 }

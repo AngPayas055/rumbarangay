@@ -59,6 +59,7 @@ const versions = docker(
   "select name from schema_versions order by name",
 );
 assert(versions.includes("007_dashboard.sql"));
+assert(versions.includes("008_operations.sql"));
 console.log(
   "Migrations, private networks, volumes, ports and cgroup limits passed",
 );
@@ -340,6 +341,18 @@ try {
   );
   try {
     await checkAdmin(adminPage, origin, second.username);
+    const maintenance = {
+      op: "emergency",
+      body: "Disposable beta rehearsal",
+      end: new Date(Date.now() + 600000).toISOString(),
+    };
+    await post("admin", maintenance, 403, b);
+    assert.ok((await post("admin", maintenance)).ok);
+    assert.equal((await post("notices", {}, 200, b)).notices[0].kind, "Maintenance");
+    await post("admin", { op: "reopen" }, 403, b);
+    assert.ok((await post("admin", { op: "reopen" })).ok);
+    assert.equal((await post("notices")).notices.length, 0);
+    console.log("PASS isolated emergency maintenance, player notice, staff-only reopening");
   } finally {
     staffSQL(
       "DELETE FROM staff_roles WHERE player_id=(SELECT id FROM players WHERE username='BetaQA')",
