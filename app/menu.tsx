@@ -1,3 +1,4 @@
+import { useBackdrop } from "./use-backdrop";
 import { createPortal } from "react-dom";
 import { ControlSettings } from "./control-settings";
 import { useNetwork } from "../game/network";
@@ -110,9 +111,14 @@ export function Toolbar({
       setHint("Fullscreen is unavailable in this browser.");
     }
   }
+  const fullscreenBackdrop = useBackdrop(() => {
+    setHint("");
+    dismiss();
+  });
   if (recommend)
     return (
       <div
+        {...fullscreenBackdrop}
         className="fs-backdrop"
         role="dialog"
         aria-modal="true"
@@ -189,6 +195,7 @@ export function Menu({
   main = false,
   close,
 }: { main?: boolean; close?: () => void } = {}) {
+  const backdrop = useBackdrop(main ? close : undefined);
   const [controls, tab] = useState(main);
   const [home, setHome] = useState(false);
   const [editing, edit] = useState(false);
@@ -227,7 +234,7 @@ export function Menu({
     );
   }
   return (
-    <article>
+    <article className={main ? "settingsBackdrop" : undefined} {...backdrop}>
       <div>
         {main ? (
           <>

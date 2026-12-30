@@ -73,15 +73,15 @@ echo rum-test-archive > "$dbdir/bucket"
 # Append a failing migration in a test-only image. Transaction must undo all DDL.
 bad=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 mkdir fault
-echo 'CREATE TABLE migration_fault(id int); SELECT 1/0;' > fault/004_fault.sql
-printf 'FROM rumbarangay-backend:%s\nCOPY 004_fault.sql /app/backend/migrations/\n' "$GITHUB_SHA" > fault/Dockerfile
+echo 'CREATE TABLE migration_fault(id int); SELECT 1/0;' > fault/007_fault.sql
+printf 'FROM rumbarangay-backend:%s\nCOPY 007_fault.sql /app/backend/migrations/\n' "$GITHUB_SHA" > fault/Dockerfile
 docker build -t "rumbarangay-backend:$bad" fault
 if release "$bad" 12; then exit 1; fi
 test "$(sql "SELECT to_regclass('migration_fault') IS NULL AND to_regclass('players') IS NULL")" = t
 test "$(dc ps -q backend)" = "$original"
 echo "Failed backup and failed migration left running apps and schema untouched"
 release "$GITHUB_SHA" 12
-test "$(sql 'SELECT count(*) FROM schema_versions')" = 3
+test "$(sql 'SELECT count(*) FROM schema_versions')" = 6
 test "$(sql 'SELECT count(*) FROM players')" = 0
 dc exec -T backend node -e 'if(process.env.ACCOUNTS_ENABLED!=="0"||process.env.DATABASE_URL||process.env.SMTP_URL)process.exit(1)'
 dc exec -T backend sh -c 'echo sentinel > outbox/marker'
@@ -102,6 +102,8 @@ before=$(docker inspect -f '{{.Image}}' "$(dc ps -q backend)")
 wrong=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 for svc in frontend backend; do docker tag "rumbarangay-$svc:baseline" "rumbarangay-$svc:$wrong"; done
 if release "$wrong" 9999; then exit 1; fi
+dc exec -T backend node -e 'if(process.env.ACCOUNTS_ENABLED!=="0"||process.env.DATABASE_URL||process.env.SMTP_URL)process.exit(1)'
+test "$(curl -fsS --cacert "$NODE_EXTRA_CA_CERTS" https://127.0.0.1/account/me)" = '{"enabled":false}'
 test "$(cat .active-release)" = "$(cat .previous-release)"
 test "$(docker inspect -f '{{.Image}}' "$(dc ps -q backend)")" = "$before"
 test "$(dc ps -q postgres)" = "$pgid"

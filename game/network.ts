@@ -16,6 +16,7 @@ export type Remote = { player: Player; kart: Kart; input: Input };
 export const useNetwork = create(() => ({
   open: false,
   resumeCode: "",
+  invitation: "",
   drive: undefined as NetworkDrive | undefined,
 }));
 export function closeOnline() {

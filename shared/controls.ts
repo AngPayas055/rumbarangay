@@ -77,7 +77,9 @@ export const defaults = {
   actionLift: 0,
   slots: [2, 3, 4, 5],
   sizes: [100, 100, 100, 100],
-  keys: actions.map(String),
+  keys: actions.map((key) =>
+    key === "Space" ? "Numpad0" : key === "ShiftLeft" ? "Numpad3" : String(key),
+  ),
 };
 export type Settings = typeof defaults;
 export const ranges = {

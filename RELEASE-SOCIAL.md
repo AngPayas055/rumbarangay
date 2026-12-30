@@ -1,0 +1,31 @@
+# Social release · Android acceptance recorded 30 December 2026
+
+The owner accepted beta 201e8c2 after physical Android testing confirmed restricted-login feedback, Friends sizing, Friends and Chat usability, and outside-tap dismissal. Protected beta run 52454394435 used marker 53e3ec5. Only three release pins differ between that marker and the accepted source. Production approval is pending.
+
+## Scope and evidence
+
+The production candidate starts from 1ead180. It takes 33 application, migration and test files from the accepted source. Beta workflows, deployment tooling, pins and private inbox validation stay on beta. No changes to production routing, overlays, secret files, dependencies or release workflows. No staff assignments. The existing moderation interface ships with the role checks. A dedicated dashboard is deferred.
+
+- Rooms default to public. Private creation remains explicit. New keyboard defaults use Numpad0 and Numpad3. Keep saved mappings. Test one existing profile and guest play. The install flow uses fresh navigation responses. Check a previously open client after reload.
+- Existing HTTPS and WebSocket hosts route account requests. Retain PostgreSQL 17, SES, account approval marker, origin restrictions and the existing reconnect window. No Mailpit or beta credentials in production. Presence, invitations and request budgets are process-local. Continue with one rooms process. A backend restart interrupts active races and clears transient state.
+- Verified users can request friendships. Accepted relationships gate conversations. Blocks remove friendships, report references are checked against recipients, and writes use parameterized queries. Staff checks run server-side. Bans and suspensions revoke stored sessions. Do not assume an established socket closes immediately. Chat history and reports are persistent private data. Avoid logging payloads. No automated retention policy ships here.
+- GitHub runs 52454394460, 52454394511, 52454394435 and 52454438432 passed on the beta marker. Evidence covers Docker, rollback, TLS, multiplayer, migration failure and encrypted database and queue recovery in isolation. Local disposable PostgreSQL tests also exercised an upgrade from 001–003 with an existing account, a transactional failure and a repeat run. The production build must still pass checks on its own commit.
+
+## Controlled promotion
+
+1. Require unchanged base and reviewed application tree, green PR and main builds and explicit merge and production approval. Reject a superseded run. Schedule during quiet traffic, drain races, check queue, healthy containers, disk and memory, and confirm the six-hour timer has a recent successful completion. The last observed completion followed the 00:17 UTC trigger on 30 December. This is historical evidence only.
+2. Use the production workflow and existing shared release lock. Preserve prior frontend/backend image IDs, DB volume and outbox. The host backup script encrypts the queue and PostgreSQL dump, uploads with SHA-256 validation and writes the completion manifest last. Fail closed on backup errors. Retain the prefix and capture versions from authorized recovery records. The write-only uploader cannot independently download or restore the new snapshot. The workflow goes directly from successful backup to migration. If separate restore verification is required before migration, hold approval until that check is completed on a separately authorized snapshot.
+3. Require the existing 001–003 hashes. Apply only 004 friendships, 005 blocks/messages/reports and 006 staff roles/restrictions/audit. These add seven tables, indexes, foreign keys and scoped grants. Expect brief locks on players. The migration transaction uses an advisory lock and three-second lock timeout. Never edit recorded checksums.
+4. Verify all six migration hashes, runtime grants and mail check. The built-in runtime probe covers core accounts and races. Separately test social access with authorized test accounts, non-staff denial, private messages and block behavior. Confirm paired production versions, HTTPS, guest WSS, login, existing stats, no elevated errors, and independent beta health. Keep staff_roles empty pending separate authorization. Check the next scheduled backup and rehearse recovery of the expanded schema offline.
+
+## Abort and rollback
+
+Before cutover, a failed migration rolls back its DDL. A later check failure can leave six migrations committed while the old apps still run. Inspect history before proceeding. Never apply down migrations or rerun an older migrator against the expanded history.
+
+During activation the release script tags both previous images, records .previous-release and restores the pair on activation or probe failure. After success, a later incident requires operator rollback under the release lock using the managed overlay in POSTGRES.md. Verify the previous tags and probe both hosts. Preserve the database and outbox. The old backend ignores restrictions. Contain account access before rollback if restrictions were issued. Never authorize old logins while bans could be bypassed.
+
+If rollback fails or data integrity is uncertain, stop releases and preserve volumes. Restore the pinned encrypted dump and queue into isolated storage under separate recovery authorization. Verify checksums, grants, table counts, relationships, role assignments and outbox. Dumps exclude ACLs. Reapply reviewed grants, invalidate sessions/tokens and reconcile subsequent writes before any separately approved cutover. The second independent recovery device remains deferred.
+
+### Mandatory rollback containment
+
+On managed hosts the rollback trap now starts only the base and PostgreSQL overlays with accounts disabled. The restored backend receives neither runtime DB nor SMTP credentials. Check that /account/me reports disabled, and keep the old version guest-only. The original environment file is preserved. Before any manual recreation, use the account-disabled managed rollback in POSTGRES.md. Never recreate an older image with the mail overlay. Re-enable accounts only on a restriction-aware version after verifying active bans and suspensions. Preserve all restriction and history tables.

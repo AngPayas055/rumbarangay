@@ -1,3 +1,4 @@
+import { Install } from "./install";
 import { Feed, Rejoin } from "./multiplayer";
 import { useHud } from "../game/input";
 import { AccountButton } from "./accounts";
@@ -125,6 +126,7 @@ export function ModeSelection({ settings }: { settings: () => void }) {
         </div>
         <div className="circuitTitle">
           <small>CHOOSE CIRCUIT</small>
+          <Install />
           <Rejoin
             join={(resumeCode) =>
               useNetwork.setState({ open: true, resumeCode })

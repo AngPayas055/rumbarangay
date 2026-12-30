@@ -34,13 +34,13 @@ try {
   await p.keyboard.down("w");
   await expect.poll(pose).not.toEqual(start);
   await p.waitForTimeout(1350);
-  await p.keyboard.down("Space");
+  await p.keyboard.down("Numpad0");
   await p.keyboard.down("d");
   await expect(p.locator("output")).toContainText("DRIFT");
   await expect(arrow).not.toHaveAttribute("transform", /rotate\(0\)/);
   const drift = await pose();
   await p.keyboard.up("w");
-  await p.keyboard.up("Space");
+  await p.keyboard.up("Numpad0");
   await p.keyboard.up("d");
   await p.keyboard.press("r");
   await expect.poll(pose).not.toEqual(drift);

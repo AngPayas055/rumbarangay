@@ -1,3 +1,4 @@
+import { useBackdrop } from "./use-backdrop";
 import { selectControls } from "../game/controls";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { create } from "zustand";
@@ -237,6 +238,9 @@ export function AccountButton() {
       setBusy(false);
     }
   }
+  const backdrop = useBackdrop(
+    !busy && !link ? () => dialog.current?.close() : undefined,
+  );
   const signed = profile && !link;
   const creating = page === "register" || page === "reset";
   return (
@@ -256,6 +260,7 @@ export function AccountButton() {
         </button>
       )}
       <dialog
+        {...backdrop}
         className="accountPanel"
         ref={dialog}
         aria-label="Player account"
