@@ -58,6 +58,13 @@ printf '%s\n' "$previous" > .previous-release
 rollback() {
   trap - EXIT HUP INT TERM
   echo "Restoring $previous" >&2
+  # Older images cannot enforce restrictions. Restore only guest play, even
+  # when the host normally includes the account and mail overlay.
+  if (( managed )); then
+    export ACCOUNTS_ENABLED=0
+    files=(-f compose.yaml -f compose.postgres.yaml)
+    echo "Guest-only rollback. Keep accounts disabled until moderation is verified." >&2
+  fi
   activate "$previous" && record "$previous" && probe || echo "ROLLBACK FAILED - inspect EC2 immediately" >&2
   exit 1
 }

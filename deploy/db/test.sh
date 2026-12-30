@@ -102,6 +102,8 @@ before=$(docker inspect -f '{{.Image}}' "$(dc ps -q backend)")
 wrong=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 for svc in frontend backend; do docker tag "rumbarangay-$svc:baseline" "rumbarangay-$svc:$wrong"; done
 if release "$wrong" 9999; then exit 1; fi
+dc exec -T backend node -e 'if(process.env.ACCOUNTS_ENABLED!=="0"||process.env.DATABASE_URL||process.env.SMTP_URL)process.exit(1)'
+test "$(curl -fsS --cacert "$NODE_EXTRA_CA_CERTS" https://127.0.0.1/account/me)" = '{"enabled":false}'
 test "$(cat .active-release)" = "$(cat .previous-release)"
 test "$(docker inspect -f '{{.Image}}' "$(dc ps -q backend)")" = "$before"
 test "$(dc ps -q postgres)" = "$pgid"
