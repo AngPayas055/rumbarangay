@@ -1,12 +1,75 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { IncomingMessage } from "node:http";
+import { createServer, type IncomingMessage } from "node:http";
+import { hash } from "argon2";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db, players, races, pool, sessions } from "./database";
 import { persist, profile, startRecording } from "./history";
-import { identify, validSeats } from "./accounts";
+import { accountRequest, identify, validSeats } from "./accounts";
 import type { Lobby } from "../shared/lobby";
+
+test.after(() => pool.end());
+test(
+  "login discloses active restrictions only after password verification",
+  { skip: process.env.ACCOUNT_TESTS !== "1" },
+  async (t) => {
+    const login = "pilot_" + randomUUID().slice(0, 8);
+    const password = randomBytes(16).toString("hex");
+    const [player] = await db
+      .insert(players)
+      .values({
+        username: login,
+        email: login + "@example.invalid",
+        passwordHash: await hash(password),
+        verified: true,
+      })
+      .returning();
+    const server = createServer((req, res) => {
+      void accountRequest(req, res, "127.0.0.1", () => undefined);
+    });
+    t.after(async () => {
+      server.close();
+      await db.delete(players).where(eq(players.id, player.id));
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    const addr = server.address();
+    assert.ok(addr && typeof addr !== "string");
+    const origin = "http://127.0.0.1:" + addr.port;
+    async function attempt(pass: string, status: number, error?: RegExp) {
+      const res = await fetch(origin + "/account/login", {
+        method: "POST",
+        headers: { Origin: origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ login, password: pass }),
+      });
+      assert.equal(res.status, status);
+      assert.equal(res.headers.has("set-cookie"), status === 200);
+      if (error) assert.match((await res.json()).error, error);
+    }
+    await pool.query("INSERT INTO restrictions(player_id) VALUES($1)", [
+      player.id,
+    ]);
+    await attempt("wrong", 401, /Invalid login or password/);
+    await attempt(password, 403, /banned/);
+    await pool.query(
+      "UPDATE restrictions SET expires=now()+interval '1 hour' WHERE player_id=$1",
+      [player.id],
+    );
+    await attempt(password, 403, /temporarily suspended/);
+    assert.equal(
+      (await pool.query("SELECT FROM sessions WHERE player_id=$1", [player.id]))
+        .rowCount,
+      0,
+    );
+    await pool.query(
+      "UPDATE restrictions SET expires=now()-interval '1 hour' WHERE player_id=$1",
+      [player.id],
+    );
+    await attempt(password, 200);
+  },
+);
 
 test(
   "private statistics, transactions, retry safety and expired sessions",
@@ -26,7 +89,6 @@ test(
     t.after(async () => {
       for (const id of ids) await db.delete(races).where(eq(races.id, id));
       await db.delete(players).where(eq(players.id, player.id));
-      await pool.end();
     });
     const empty = await profile(player);
     assert.deepEqual(
@@ -41,13 +103,11 @@ test(
       digest: createHash("sha256").update(raw).digest("hex"),
     };
     const req = { headers: { cookie: "rum_local=" + raw } } as IncomingMessage;
-    await db
-      .insert(sessions)
-      .values({
-        playerId: member.playerId,
-        digest: member.digest,
-        expiresAt: new Date(Date.now() + 60000),
-      });
+    await db.insert(sessions).values({
+      playerId: member.playerId,
+      digest: member.digest,
+      expiresAt: new Date(Date.now() + 60000),
+    });
     assert.equal((await identify(req))?.playerId, player.id);
     await db
       .update(sessions)

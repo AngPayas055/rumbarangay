@@ -24,7 +24,7 @@ try {
     await p.waitForFunction(
       () => Number(document.querySelector("section b").textContent) >= 95,
     );
-    await key.down("Space");
+    await key.down("Numpad0");
     await key.down("d");
     await p.waitForTimeout(400);
     await key.up("d");
@@ -32,7 +32,7 @@ try {
     await key.down("a");
     await p.waitForTimeout(850);
     await key.up("a");
-    await key.up("Space");
+    await key.up("Numpad0");
     await key.up("w");
     await key.press("r");
     await p.waitForTimeout(250);
@@ -52,7 +52,7 @@ try {
         type: "touchStart",
         touchPoints: [{ x: r.x + r.width / 2, y: r.y + r.height / 2, id: 1 }],
       });
-    } else await key.down("ShiftLeft");
+    } else await key.down("Numpad3");
     await p.waitForFunction(
       () =>
         Number(document.querySelector("section b").textContent) > 166 &&

@@ -1,6 +1,7 @@
 ﻿"use client";
 import { useEffect, useRef, useState } from "react";
 import { controls } from "../game/controls";
+import { Social } from "./social";
 import { Multiplayer } from "./multiplayer";
 import { useNetwork, closeOnline } from "../game/network";
 import { useRace } from "../game/session";
@@ -51,7 +52,17 @@ export default function Game() {
         (type) => {
           for (const options of [{ antialias: true, stencil: true }, {}]) {
             try {
-              if (target.getContext(type, options)) return true;
+              const gl = target.getContext(
+                type,
+                options,
+              ) as WebGLRenderingContext | null;
+              if (gl && !gl.isContextLost()) {
+                target.dataset.context = type;
+                target.dataset.aa = String(
+                  !!gl.getContextAttributes()?.antialias,
+                );
+                return true;
+              }
             } catch {
               /* Try simpler attributes or the next context. */
             }
@@ -129,6 +140,9 @@ export default function Game() {
           }
         />
       </div>
+      <Social
+        visible={!portrait && !settings && !playing && !drive && !recovering}
+      />
       {online && <Multiplayer close={closeOnline} />}
       {portrait ? (
         <div className="rotate">

@@ -1,3 +1,5 @@
+import { administer, role } from "./admin";
+import { social, watch } from "./social";
 import { valid } from "../shared/controls";
 import { randomBytes, createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -188,7 +190,16 @@ export async function accountRequest(
     return fail(403, "Invalid request.");
   const limited = () => fail(429, "Too many attempts. Try again in a minute.");
   // Polling for a held seat must never exhaust the login/logout budget.
-  if (!allowed((action === "recovery" ? "recovery:" : "ip:") + ip, 60))
+  if (
+    !allowed(
+      (action === "watch" || action === "social"
+        ? action + ":"
+        : action === "recovery"
+          ? "recovery:"
+          : "ip:") + ip,
+      60,
+    )
+  )
     return limited();
   if (busy >= 6) return fail(503, "Account service busy. Try again shortly.");
   busy++;
@@ -200,6 +211,23 @@ export async function accountRequest(
       if (text.length > 4096) return fail(413, "Request too large.");
     }
     const data: unknown = JSON.parse(text);
+    if (action === "admin") {
+      const p = await current(req);
+      if (!p) return fail(403, "Access denied.");
+      const result = await administer(p.id, data);
+      return "error" in result
+        ? fail(403, "Access denied.")
+        : reply(200, result);
+    }
+    if (action === "social" || action === "watch") {
+      const p = await current(req);
+      if (!p) return fail(401, "Sign in again.");
+      if (action === "watch") return watch(p.id, res);
+      return reply(200, {
+        ...(await social(p.id, data)),
+        staff: await role(p.id),
+      });
+    }
     if (action === "recovery") {
       const query = z
         .object({
@@ -320,6 +348,11 @@ export async function accountRequest(
           )
           .for("update");
         if (!unchanged) return false;
+        const blocked = await tx.execute(
+          sql`SELECT expires IS NULL AS banned FROM restrictions WHERE player_id=${player.id} AND (expires IS NULL OR expires>now())`,
+        );
+        if (blocked.rows.length)
+          return blocked.rows[0].banned ? "banned" : "suspended";
         await tx.delete(sessions).where(lt(sessions.expiresAt, new Date()));
         const old = sessionKey(req);
         if (old) await tx.delete(sessions).where(eq(sessions.digest, old));
@@ -330,6 +363,12 @@ export async function accountRequest(
         });
         return true;
       });
+      if (created === "banned") return fail(403, "This account is banned.");
+      if (created === "suspended")
+        return fail(
+          403,
+          "This account is temporarily suspended. Try again later.",
+        );
       if (!created) return fail(401, "Please sign in again.");
       setCookie(res, key);
       return reply(200, { ok: true });
