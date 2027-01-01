@@ -256,3 +256,96 @@
     font-size: 10px;
   }
 }
+
+.pitZoom {
+  position: absolute;
+  top: max(5%, env(safe-area-inset-top));
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+}
+.pitZoom button,
+.pitShop button {
+  background: #143952;
+  border: 1px solid #5eead455;
+  color: white;
+  min-width: 40px;
+  border-radius: 8px;
+}
+.pitShop {
+  border-block: 1px solid #4ceacc44;
+  margin: 14px 0;
+  padding: 12px 0;
+  font-size: 13px;
+}
+.pitShop nav,
+.pitBalance,
+.pitLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.pitShop nav {
+  margin: 10px 0;
+}
+.pitShop nav button {
+  flex: 1;
+  text-transform: capitalize;
+  font-size: clamp(11px, 1vw, 14px);
+  padding: 4px;
+}
+.pitShop button[aria-pressed="true"] {
+  background: #64ffe0;
+  color: #071832;
+}
+.pitShop button:disabled {
+  opacity: 0.6;
+}
+.pitLine {
+  border-top: 1px solid #e0ffee22;
+  padding: 6px 0;
+}
+.pitLine small {
+  display: block;
+  color: #a6c9db;
+  font-size: 11px;
+  margin-top: 4px;
+}
+.pitBalance strong,
+.pitLine b {
+  color: #ffdf42;
+}
+.pitBalance b {
+  color: #64ffe0;
+}
+.pitShop progress {
+  accent-color: #64ffe0;
+  width: 100%;
+  height: 8px;
+}
+.pitReward {
+  color: #ffe457;
+  background: linear-gradient(100deg, #216d6d88, #162f55aa);
+  border-left: 4px solid #61ffe8;
+  font: bold italic 15px Arial;
+  padding: 10px;
+  margin: 6px 0;
+  white-space: pre-wrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pitReward {
+    animation: pitWin 0.55s ease-out;
+  }
+}
+@keyframes pitWin {
+  from {
+    transform: translateY(6px) scale(0.93);
+    opacity: 0.3;
+  }
+  60% {
+    transform: scale(1.03);
+    color: white;
+  }
+}

@@ -1,4 +1,4 @@
-﻿import type { Model, Paint } from "../game/roster";
+import type { Model, Paint } from "../game/roster";
 export const defaultGraceSeconds = 60;
 export const tracks = {
   juanico: "San Juanico Circuit",
@@ -23,6 +23,7 @@ export type RaceResult = { id: string; nickname: string } & (
   { position: number; timeMs: number } | { dnf: "Disconnected" | "Time limit" }
 );
 export type OnlineRace = {
+  raceId?: string;
   circuit: Circuit;
   results: RaceResult[];
   secondsLeft?: number;

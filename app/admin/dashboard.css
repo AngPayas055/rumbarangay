@@ -289,3 +289,23 @@
   flex: 1;
   max-width: 36px;
 }
+
+.rcBox .economyRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #356080;
+}
+.economyRow strong {
+  flex: 1 1 160px;
+  color: #66ffe8;
+}
+.rcBox .economyRow input[type="number"] {
+  width: 90px;
+  margin-left: 8px;
+}
+.rcBox .economyRow input[type="checkbox"] {
+  width: auto;
+}

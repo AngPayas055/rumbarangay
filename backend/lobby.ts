@@ -1,3 +1,4 @@
+import { rates, resolveKart } from "./economy";
 import { admit, running } from "./maintenance";
 import { updateRoom, rooms as socialRooms } from "./social";
 import { rules } from "../game/gates";
@@ -161,6 +162,35 @@ export class RaceRoom extends Room {
         return;
       }
       const result = command.safeParse(data);
+      const member = this.members.get(client.sessionId);
+      if (
+        channel === "command" &&
+        member &&
+        result.success &&
+        result.data.type === "kart" &&
+        !this.lobby.preparing &&
+        !this.lobby.driving
+      ) {
+        const seat = this.lobby.players.find((p) => p.id === client.sessionId);
+        if (!seat) return;
+        seat.ready = false;
+        this.publish();
+        const edit = Symbol();
+        this.edits.set(client, edit);
+        void resolveKart(member.playerId, result.data.kart)
+          .then((kart) => {
+            if (
+              this.edits.get(client) === edit &&
+              this.members.get(client.sessionId) === member
+            )
+              this.apply(client, { type: "kart", kart });
+          })
+          .catch(() => client.send("notice", "Garage unavailable."))
+          .finally(() => {
+            if (this.edits.get(client) === edit) this.edits.delete(client);
+          });
+        return;
+      }
       if (
         channel !== "command" ||
         !result.success ||
@@ -169,6 +199,7 @@ export class RaceRoom extends Room {
         client.send("notice", "That change is unavailable.");
     });
   }
+  private edits = new WeakMap<Client, symbol>();
   private waiting = new Map<
     string,
     { id: string; until: number; run: number; abandon: () => void }
@@ -314,8 +345,10 @@ export class RaceRoom extends Room {
       return true;
     }
     if (s.preparing && m.type !== "cancel") return false;
-    if (m.type === "ready") p.ready = m.ready;
-    else if (m.type === "kart") {
+    if (m.type === "ready") {
+      if (this.edits.has(c)) return false;
+      p.ready = m.ready;
+    } else if (m.type === "kart") {
       if (JSON.stringify(p.kart) === JSON.stringify(m.kart)) return true;
       p.kart = m.kart;
       p.ready = false;
@@ -350,9 +383,17 @@ export class RaceRoom extends Room {
   }
   private async authorizeStart(drive: Driving) {
     if (this.members.size) {
-      const valid = await validSeats([...this.members.values()]).catch(
-        () => false,
-      );
+      const valid = await Promise.all([
+        validSeats([...this.members.values()]),
+        ...[...this.members].map(async ([seat, member]) => {
+          const player = this.lobby.players.find((p) => p.id === seat);
+          if (!player) return false;
+          const actual = await resolveKart(member.playerId, player.kart);
+          return JSON.stringify(actual) === JSON.stringify(player.kart);
+        }),
+      ])
+        .then((checks) => checks.every(Boolean))
+        .catch(() => false);
       if (this.drive !== drive) return;
       if (
         !valid ||
@@ -361,26 +402,34 @@ export class RaceRoom extends Room {
         this.cancel();
         this.broadcast(
           "notice",
-          "Account check failed. Rejoin after signing in or play as a guest.",
+          "Account or equipment changed. Rejoin to refresh your garage.",
         );
         this.publish();
         return;
       }
     }
-    const allowed = await admit(rules.countdownMs);
+    const reward =
+      this.members.size >= 2 ? await rates().catch(() => null) : undefined;
+    const allowed = reward !== null && (await admit(rules.countdownMs));
     if (this.drive !== drive) return;
     if (
       !allowed ||
       [...this.members.values()].some((m) => racing.has(m.playerId))
     ) {
       this.cancel();
-      this.broadcast("notice", "Maintenance scheduled. New races are paused.");
+      this.broadcast(
+        "notice",
+        reward === null
+          ? "Reward settings unavailable. Try again shortly."
+          : "Maintenance scheduled. New races are paused.",
+      );
       this.publish();
       return;
     }
     for (const m of this.members.values()) racing.set(m.playerId, this);
     running.add(this.roomId);
-    this.record = startRecording(this.lobby, this.members);
+    this.record = startRecording(this.lobby, this.members, reward ?? undefined);
+    if (this.record) drive.race.raceId = this.record.raceId;
     this.startDriving(drive);
     this.publish();
   }
@@ -454,6 +503,8 @@ export class RaceRoom extends Room {
     { player, identity }: { player: Guest; identity?: Identity },
   ) {
     const s = this.lobby;
+    if (identity)
+      player.kart = await resolveKart(identity.playerId, player.kart);
     if (
       !(await admit()) ||
       s.preparing ||

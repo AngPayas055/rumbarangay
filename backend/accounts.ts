@@ -1,3 +1,4 @@
+import { economy } from "./economy";
 import { administer, role, notices } from "./admin";
 import { social, watch } from "./social";
 import { valid } from "../shared/controls";
@@ -192,7 +193,8 @@ export async function accountRequest(
   // Polling for a held seat must never exhaust the login/logout budget.
   if (
     !allowed(
-      (action === "watch" ||
+      (action === "garage" ||
+      action === "watch" ||
       action === "social" ||
       action === "notices" ||
       action === "admin"
@@ -228,6 +230,23 @@ export async function accountRequest(
         if (warning) items.push({ kind: "Warning", body: warning.detail });
       }
       return reply(200, { notices: items });
+    }
+    if (action === "garage") {
+      const p = await current(req);
+      if (
+        !p ||
+        !data ||
+        typeof data !== "object" ||
+        !("username" in data) ||
+        data.username !== p.username
+      )
+        return fail(403, "Sign in again.");
+      const input: Record<string, unknown> = { ...data };
+      delete input.username;
+      const result = await economy(p.id, input);
+      return "error" in result
+        ? fail(409, String(result.error))
+        : reply(200, result);
     }
     if (action === "admin") {
       const p = await current(req);

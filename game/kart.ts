@@ -1,5 +1,6 @@
+import type { Finish } from "./garage";
 import type { Scene } from "@babylonjs/core/scene";
-import type { Model, Paint } from "./roster";
+import type { Model } from "./roster";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -8,7 +9,12 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import type { Part } from "./art";
 import type { Kart } from "./state";
-export function vehicle(p: Part, root: TransformNode, id: Model) {
+export function vehicle(
+  p: Part,
+  root: TransformNode,
+  id: Model,
+  look?: Finish,
+) {
   const scene = root.getScene();
   const body = new TransformNode("shell", scene);
   body.parent = root;
@@ -68,6 +74,31 @@ export function vehicle(p: Part, root: TransformNode, id: Model) {
   }
   p(black, 0.96, 0.9, 0.28, 0, 1.15, -0.45, body).rotation.x = -0.17;
   p(black, 0.96, 0.18, 0.85, 0, 0.93, 0, body);
+  if (look?.avatar) {
+    const shell = look.avatar === "mango" ? "ff9422" : "9052ff";
+    p(shell, 0.72, 0.54, 0.52, 0, 1.26, 0, body, 8);
+    p(shell, 0.72, 0.6, 0.72, 0, 1.79, 0, body, 12);
+    p("132b42", 0.74, 0.24, 0.74, 0, 1.8, 0.04, body, 12);
+    p("73fff4", 0.44, 0.07, 0.08, 0, 1.85, 0.39, body);
+    p("ffffff", 0.17, 0.03, 0.62, 0, 2.1, 0, body);
+  }
+  if (look?.skin)
+    for (const side of [-1, 1]) {
+      const stripe =
+        look.skin === "pulse" ? "22ffda" : side < 0 ? "1358ff" : "ed1536";
+      p(
+        stripe,
+        span * 0.42,
+        0.025,
+        0.48,
+        span * 0.24 * side,
+        height + 0.081,
+        -1.32,
+        body,
+      );
+      p(stripe, 0.05, 0.23, 0.96, 1.23 * side, 0.57, 0, body);
+      p("ffffff", 0.05, 0.055, 0.96, 1.23 * side, 0.725, 0, body);
+    }
   const wheel = CreateTorus(
     "steering",
     { diameter: 0.57, thickness: 0.08 },
@@ -146,7 +177,21 @@ export function vehicle(p: Part, root: TransformNode, id: Model) {
       axle.parent = root;
       axle.position.set(s * 0.99, 0.46, z);
       p(black, 0.82, 0.48, 0.82, 0, 0, 0, axle, 16).rotation.z = Math.PI / 2;
-      p(gold, 0.49, 0.5, 0.49, 0, 0, 0, axle, 12).rotation.z = Math.PI / 2;
+      p(
+        look?.wheels === "sun"
+          ? "ffce30"
+          : look?.wheels === "tide"
+            ? "2bf4ff"
+            : gold,
+        look?.wheels?.length ? 0.63 : 0.49,
+        0.5,
+        look?.wheels?.length ? 0.63 : 0.49,
+        0,
+        0,
+        0,
+        axle,
+        12,
+      ).rotation.z = Math.PI / 2;
       p("384358", 0.51, 0.11, 0.31, 0, 0, 0, axle);
       wheels.push(axle);
     }
@@ -181,16 +226,25 @@ export function display(scene: Scene, p: Part, disposable = false) {
   }
   let root: TransformNode | undefined,
     draw: ReturnType<typeof vehicle>,
-    last: Paint | undefined;
-  return (k: Kart, paint: Paint, dt: number, y = 0, pitch = 0) => {
-    if (root?.name !== k.model) {
-      root?.dispose();
+    last: Finish | undefined;
+  return (k: Kart, paint: Finish, dt: number, y = 0, pitch = 0) => {
+    if (
+      root?.name !== k.model ||
+      last?.skin !== paint.skin ||
+      last?.avatar !== paint.avatar ||
+      last?.wheels !== paint.wheels
+    ) {
+      const old = root;
+      root = undefined;
+      old?.dispose();
       root = new TransformNode(k.model, scene);
-      draw = vehicle(p, root, k.model);
-      if (disposable)
-        root.onDisposeObservable.add(() =>
-          materials.forEach((mat) => mat.dispose()),
-        );
+      draw = vehicle(p, root, k.model, paint);
+      if (disposable) {
+        const current = root;
+        root.onDisposeObservable.add(() => {
+          if (root === current) materials.forEach((mat) => mat.dispose());
+        });
+      }
       for (const m of root.getChildMeshes()) {
         const mat = materials.get(m.material!.name);
         if (mat) m.material = mat;

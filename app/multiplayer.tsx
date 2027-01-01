@@ -1,3 +1,4 @@
+import { Reward } from "./shop";
 import { useBackdrop } from "./use-backdrop";
 import { useEffect, useRef, useState } from "react";
 import { useAccount, lobbyEndpoint, request } from "./accounts";
@@ -10,7 +11,7 @@ import { preferences } from "../game/preferences";
 import { clearInput, useHud } from "../game/input";
 import { Garage } from "./garage";
 import { models } from "../game/roster";
-import { garage, paintFor, saveGarage } from "../game/garage";
+import { garage, paintFor, equip } from "../game/garage";
 import {
   canPrepare,
   codePattern,
@@ -25,7 +26,8 @@ import "./multiplayer.css";
 
 function kart() {
   const model = garage.getState().selected;
-  return { model, paint: paintFor(model) };
+  const { body, accent, spoiler } = paintFor(model);
+  return { model, paint: { body, accent, spoiler } };
 }
 type Session = {
   room?: Room;
@@ -500,6 +502,14 @@ export function Multiplayer({ close }: { close: () => void }) {
                       : ""}
                 </strong>
               )}
+              {!state.driving &&
+                state.race.raceId &&
+                "position" in mine &&
+                state.players
+                  .find((p) => p.id === id)
+                  ?.nickname.startsWith("@") && (
+                  <Reward key={state.race.raceId} race={state.race.raceId} />
+                )}
               <table className="onlineResults">
                 <thead>
                   <tr>
@@ -657,8 +667,9 @@ export function Multiplayer({ close }: { close: () => void }) {
                     onChange={(e) => {
                       const model = models.find((m) => m === e.target.value);
                       if (!model) return;
-                      saveGarage(model);
-                      send({ type: "kart", kart: kart() });
+                      void equip(model).then((ok) => {
+                        if (ok) send({ type: "kart", kart: kart() });
+                      });
                     }}
                   >
                     {models.map((m) => (
@@ -677,13 +688,17 @@ export function Multiplayer({ close }: { close: () => void }) {
                   </strong>
                   <span>
                     {p.kart.model}{" "}
-                    {Object.entries(p.kart.paint).map(([slot, color]) => (
-                      <i
-                        key={slot}
-                        title={slot + " #" + color}
-                        style={{ background: "#" + color }}
-                      />
-                    ))}
+                    {Object.entries(p.kart.paint)
+                      .filter(([slot]) =>
+                        ["body", "accent", "spoiler"].includes(slot),
+                      )
+                      .map(([slot, color]) => (
+                        <i
+                          key={slot}
+                          title={slot + " #" + color}
+                          style={{ background: "#" + color }}
+                        />
+                      ))}
                   </span>
                   <span
                     className={p.ready && p.online ? "driverReady" : undefined}

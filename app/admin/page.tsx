@@ -5,6 +5,7 @@ import type { Dashboard } from "../admin";
 import { request } from "../accounts";
 import "./dashboard.css";
 
+import { Economy } from "./economy";
 const tabs = [
   "Overview",
   "Players",
@@ -13,6 +14,7 @@ const tabs = [
   "Staff",
   "Notices",
   "Audit log",
+  "Economy",
 ];
 import { date, Metrics, Schedule, Cases, type Query } from "./operations";
 export default function RaceControl() {
@@ -128,19 +130,21 @@ export default function RaceControl() {
           </Link>
           {data && (
             <div className="rcLinks" aria-label="Dashboard sections">
-              {tabs.map((t, i) => (
-                <button
-                  key={t}
-                  aria-current={tab === t ? "page" : undefined}
-                  onClick={() => select(t)}
-                >
-                  <span>0{i + 1}</span>
-                  {t}
-                  {t === "Reports" && !!data.reports.length
-                    ? " · " + data.reports.length
-                    : ""}
-                </button>
-              ))}
+              {tabs
+                .filter((t) => admin || t !== "Economy")
+                .map((t, i) => (
+                  <button
+                    key={t}
+                    aria-current={tab === t ? "page" : undefined}
+                    onClick={() => select(t)}
+                  >
+                    <span>0{i + 1}</span>
+                    {t}
+                    {t === "Reports" && !!data.reports.length
+                      ? " · " + data.reports.length
+                      : ""}
+                  </button>
+                ))}
             </div>
           )}
           <Link prefetch={false} href="/">
@@ -176,6 +180,7 @@ export default function RaceControl() {
           {!data && !error && <p>Checking staff access…</p>}
           {data && h && (
             <fieldset disabled={busy}>
+              {admin && tab === "Economy" && <Economy />}
               {tab === "Overview" && (
                 <>
                   <div className="rcStats">

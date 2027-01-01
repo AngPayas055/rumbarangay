@@ -1,3 +1,4 @@
+import { selectGarage } from "../game/garage";
 import { useBackdrop } from "./use-backdrop";
 import { selectControls } from "../game/controls";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -46,6 +47,7 @@ async function refresh() {
   const pending = ++revision;
   const { enabled, profile } = await request("me");
   if (pending !== revision) return;
+  selectGarage(profile?.username ?? "", request);
   selectControls(profile?.username ?? "", request);
   useAccount.setState({ enabled: !!enabled, profile: profile ?? null });
 }
@@ -221,6 +223,7 @@ export function AccountButton() {
       switchTo("login");
       if (action === "logout") {
         revision++;
+        selectGarage("", request);
         selectControls("", request);
         useAccount.setState({ profile: null });
       } else if (action === "login" || link) await refresh();

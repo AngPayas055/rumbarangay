@@ -137,10 +137,9 @@ export function workshop(engine: Engine) {
       camera.viewport.width = portrait ? 1 : 0.62;
       camera.viewport.height = portrait ? 0.4 : 1;
       camera.viewport.y = portrait ? 0.6 : 0;
-      camera.fov = Math.max(
-        0.74,
-        2 * Math.atan(0.44 / engine.getAspectRatio(camera)),
-      );
+      camera.fov =
+        garage.getState().zoom *
+        Math.max(0.74, 2 * Math.atan(0.44 / engine.getAspectRatio(camera)));
       if (!dragging) spin += dt * 0.29;
       kart.yaw = angle + spin;
       kart.model = preview;

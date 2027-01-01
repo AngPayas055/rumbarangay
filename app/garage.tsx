@@ -1,11 +1,26 @@
+import { Shop } from "./shop";
 import { useEffect, useRef } from "react";
-import { garage, saveGarage, paintFor } from "../game/garage";
+import {
+  garage,
+  saveGarage,
+  paintFor,
+  equip,
+  syncGarage,
+} from "../game/garage";
 import { models, roster, labels, type Paint } from "../game/roster";
 import { cfg } from "../game/config";
 import "./garage.css";
 
 function close() {
-  garage.setState({ open: false, dragging: false, rev: 0 });
+  const { wallet, busy } = garage.getState();
+  if (busy) return;
+  garage.setState({
+    ...(wallet?.revision ? { paints: wallet.paints } : {}),
+    zoom: 1,
+    open: false,
+    dragging: false,
+    rev: 0,
+  });
 }
 export function Garage({ lobby = false }: { lobby?: boolean }) {
   const preview = garage((s) => s.preview),
@@ -14,6 +29,23 @@ export function Garage({ lobby = false }: { lobby?: boolean }) {
     unsaved = garage((s) => s.unsaved);
   const kart = roster[preview],
     paint = paintFor(preview);
+  const busy = garage((s) => s.busy),
+    owner = garage((s) => s.owner),
+    wallet = garage((s) => s.wallet);
+  useEffect(() => {
+    if (owner) void syncGarage();
+  }, [owner]);
+  const touches = useRef(new Map<number, number[]>());
+  const gap = useRef(0);
+  function zoom(factor: number) {
+    garage.setState((s) => ({
+      zoom: Math.max(0.62, Math.min(1.38, s.zoom * factor)),
+    }));
+  }
+  function distance() {
+    const [a, b] = [...touches.current.values()];
+    return b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0;
+  }
   const drag = useRef<number | null>(null);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -34,13 +66,23 @@ export function Garage({ lobby = false }: { lobby?: boolean }) {
         className="turntable"
         aria-label="Rotate kart"
         role="group"
+        onWheel={(e) => zoom(e.deltaY > 0 ? 1.1 : 0.9)}
         onPointerDown={(e) => {
-          if (!e.isPrimary) return;
+          touches.current.set(e.pointerId, [e.clientX, e.clientY]);
+          gap.current = distance();
           e.currentTarget.setPointerCapture(e.pointerId);
           drag.current = e.clientX;
           garage.setState({ dragging: true });
         }}
         onPointerMove={(e) => {
+          if (touches.current.has(e.pointerId))
+            touches.current.set(e.pointerId, [e.clientX, e.clientY]);
+          if (touches.current.size > 1) {
+            const d = distance();
+            if (d && gap.current) zoom(gap.current / d);
+            gap.current = d;
+            return;
+          }
           if (
             drag.current === null ||
             !e.currentTarget.hasPointerCapture(e.pointerId)
@@ -50,11 +92,23 @@ export function Garage({ lobby = false }: { lobby?: boolean }) {
           drag.current = e.clientX;
           garage.setState((s) => ({ angle: s.angle - delta * 0.014 }));
         }}
-        onLostPointerCapture={() => {
+        onLostPointerCapture={(e) => {
+          touches.current.delete(e.pointerId);
           drag.current = null;
           garage.setState({ dragging: false });
         }}
       >
+        <div className="pitZoom" onPointerDown={(e) => e.stopPropagation()}>
+          <button aria-label="Zoom out" onClick={() => zoom(1.15)}>
+            −
+          </button>
+          <button onClick={() => garage.setState({ zoom: 1, angle: 2.08 })}>
+            Reset view
+          </button>
+          <button aria-label="Zoom in" onClick={() => zoom(0.85)}>
+            +
+          </button>
+        </div>
         <div className="spinHint">&harr; &nbsp; DRAG TO ROTATE</div>
       </div>
       <div className="garagePanel">
@@ -97,12 +151,16 @@ export function Garage({ lobby = false }: { lobby?: boolean }) {
               aria-label="Reset colors"
               title="Reset colors"
               onClick={() =>
-                saveGarage(selected, { ...paints, [preview]: kart.paint })
+                saveGarage(selected, {
+                  ...paints,
+                  [preview]: { ...paint, ...kart.paint },
+                })
               }
             >
               &#8634;
             </button>
           </div>
+          <Shop />
           <div className="ratings">
             {(Object.keys(labels) as (keyof typeof labels)[]).map((key) => {
               const pct = Math.round(kart.stats[key] * 100);
@@ -135,9 +193,9 @@ export function Garage({ lobby = false }: { lobby?: boolean }) {
             {lobby ? "Return to Lobby" : "Return to Main Menu"}
           </button>
           <button
-            onClick={() => {
-              saveGarage(preview);
-              close();
+            disabled={busy || (!!owner && !wallet)}
+            onClick={async () => {
+              if (await equip(preview)) close();
             }}
           >
             Select Kart

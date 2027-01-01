@@ -17,11 +17,11 @@ trap cleanup EXIT
 dc up --build --wait --wait-timeout 150 -d
 test -z "$(docker port "$(dc ps -q postgres)")"
 dc exec -T backend node dist/backend/migrate.js
-dc exec -T -e ACCOUNT_TESTS=1 backend node --test dist/backend/accounts.test.js
+dc exec -T -e ACCOUNT_TESTS=1 backend node --test --test-concurrency=1 dist/backend/accounts.test.js dist/backend/economy.test.js
 node accounts-test.mjs
 test "$(sql 'select count(*) from race_results')" = 2
 test "$(sql 'select count(*) from players')" = 1
-test "$(sql 'select count(*) from schema_versions')" = 8
+test "$(sql 'select count(*) from schema_versions')" = 10
 player=$(sql 'select id from players')
 dc stop postgres
 # Queue two independent, completed runs in the same room while offline.

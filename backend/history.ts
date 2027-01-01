@@ -1,3 +1,5 @@
+import { drizzle } from "drizzle-orm/node-postgres";
+import { award, type Rates } from "./economy";
 import { rules } from "../game/gates";
 import { randomUUID } from "node:crypto";
 import {
@@ -12,7 +14,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { desc, eq, sql } from "drizzle-orm";
-import { db, enabled, races, results } from "./database";
+import { db, pool, enabled, races, results } from "./database";
 import type { Lobby, RaceResult } from "../shared/lobby";
 import type { Profile } from "../shared/profile";
 
@@ -87,6 +89,7 @@ export async function profile(player: {
 }
 
 type RecordBatch = {
+  reward?: Rates;
   race: Omit<typeof races.$inferInsert, "startedAt"> & { startedAt: string };
   rows: (typeof results.$inferInsert)[];
 };
@@ -96,6 +99,7 @@ type RecordBatch = {
 export function startRecording(
   lobby: Lobby,
   members: ReadonlyMap<string, { playerId: string }>,
+  reward?: Rates,
 ) {
   if (!members.size) return;
   const ids = new Map(
@@ -108,45 +112,61 @@ export function startRecording(
     competitors: lobby.players.length,
     startedAt: new Date().toISOString(),
   };
-  return (standings: RaceResult[]) => {
-    const rows: RecordBatch["rows"] = [];
-    for (const row of standings) {
-      const playerId = ids.get(row.id);
-      if (!playerId) continue;
-      const key = { raceId: race.id, playerId };
-      rows.push(
-        "position" in row
-          ? {
-              ...key,
-              position: row.position,
-              timeMs: row.timeMs,
-              status: "finished",
-            }
-          : {
-              ...key,
-              status: row.dnf === "Disconnected" ? "disconnected" : "timeout",
-            },
-      );
-    }
-    enqueue({
-      race: {
-        ...race,
-        durationMs: Math.max(0, Math.round(performance.now() - green)),
-      },
-      rows,
-    });
-  };
+  return Object.assign(
+    (standings: RaceResult[]) => {
+      const rows: RecordBatch["rows"] = [];
+      for (const row of standings) {
+        const playerId = ids.get(row.id);
+        if (!playerId) continue;
+        const key = { raceId: race.id, playerId };
+        rows.push(
+          "position" in row
+            ? {
+                ...key,
+                position: row.position,
+                timeMs: row.timeMs,
+                status: "finished",
+              }
+            : {
+                ...key,
+                status: row.dnf === "Disconnected" ? "disconnected" : "timeout",
+              },
+        );
+      }
+      enqueue({
+        reward,
+        race: {
+          ...race,
+          durationMs: Math.max(0, Math.round(performance.now() - green)),
+        },
+        rows,
+      });
+    },
+    { raceId: race.id },
+  );
 }
 
-export async function persist({ race, rows }: RecordBatch) {
-  await db.transaction(async (tx) => {
+export async function persist({ race, rows, reward }: RecordBatch) {
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    const tx = drizzle(c);
     const inserted = await tx
       .insert(races)
       .values({ ...race, startedAt: new Date(race.startedAt) })
       .onConflictDoNothing({ target: races.id })
       .returning({ id: races.id });
-    if (inserted.length) await tx.insert(results).values(rows);
-  });
+    if (inserted.length) {
+      await tx.insert(results).values(rows);
+      if (reward) await award(c, race.id, reward);
+    }
+    await c.query("COMMIT");
+  } catch (err) {
+    await c.query("ROLLBACK");
+    throw err;
+  } finally {
+    c.release();
+  }
 }
 
 const directory = process.env.RESULT_OUTBOX || ".race-outbox";
