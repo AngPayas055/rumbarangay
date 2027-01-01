@@ -60,6 +60,8 @@ const versions = docker(
 );
 assert(versions.includes("007_dashboard.sql"));
 assert(versions.includes("008_operations.sql"));
+assert(versions.includes("009_garage.sql"));
+assert(versions.includes("010_progression.sql"));
 console.log(
   "Migrations, private networks, volumes, ports and cgroup limits passed",
 );
@@ -321,6 +323,29 @@ try {
   const social = (page, op, name, extra = {}) =>
     post("social", { op, name, ...extra }, 200, page);
   await post("admin", { op: "dashboard" }, 403);
+  const starter = await post("garage", { username, op: "view" });
+  assert.equal(starter.gold, 0);
+  assert.equal(starter.selected, "Agila");
+  await post("garage", { username, op: "view" }, 403, b);
+  await post("garage", { username, op: "manage" }, 409);
+  await post(
+    "garage",
+    {
+      username,
+      op: "equip",
+      revision: 0,
+      selected: "Agila",
+      paints: {
+        Agila: {
+          body: "ffffff",
+          accent: "112233",
+          spoiler: "dd1122",
+          wheels: "sun",
+        },
+      },
+    },
+    409,
+  );
   const staffSQL = (sql) =>
     docker(
       "exec",
@@ -340,6 +365,9 @@ try {
     "INSERT INTO staff_roles SELECT id,'admin' FROM players WHERE username='BetaQA'",
   );
   try {
+    const shop = await post("garage", { username, op: "manage" });
+    assert.equal(shop.rules.xp, 100);
+    assert.equal(shop.rules.gold, 25);
     await checkAdmin(adminPage, origin, second.username);
     const maintenance = {
       op: "emergency",
@@ -348,11 +376,16 @@ try {
     };
     await post("admin", maintenance, 403, b);
     assert.ok((await post("admin", maintenance)).ok);
-    assert.equal((await post("notices", {}, 200, b)).notices[0].kind, "Maintenance");
+    assert.equal(
+      (await post("notices", {}, 200, b)).notices[0].kind,
+      "Maintenance",
+    );
     await post("admin", { op: "reopen" }, 403, b);
     assert.ok((await post("admin", { op: "reopen" })).ok);
     assert.equal((await post("notices")).notices.length, 0);
-    console.log("PASS isolated emergency maintenance, player notice, staff-only reopening");
+    console.log(
+      "PASS isolated emergency maintenance, player notice, staff-only reopening",
+    );
   } finally {
     staffSQL(
       "DELETE FROM staff_roles WHERE player_id=(SELECT id FROM players WHERE username='BetaQA')",

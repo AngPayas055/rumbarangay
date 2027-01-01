@@ -143,8 +143,8 @@ test("lock order, independent permit, no bulk image load or production compose",
 });
 test("LF normalized migration inventory", () => {
   const rows = read("schema.after").trim().split("\n");
-  assert.equal(rows.length, 8);
-  assert.equal(rows.slice(0, 7).join("\n"), read("schema.before").trim());
+  assert.equal(rows.length, 10);
+  assert.equal(rows.slice(0, 8).join("\n"), read("schema.before").trim());
   for (const row of rows) {
     const [name, hash] = row.split("|");
     assert.equal(
