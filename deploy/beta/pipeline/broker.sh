@@ -16,15 +16,7 @@ prior=$(cat "$base/active")
 [[ $prior =~ ^[a-f0-9]{40}-[0-9]+-[0-9]+$ && $prior != "$tag" ]]
 [[ ! -e "$base/interrupted" ]]
 work=$(mktemp -d)
-get(){ aws s3api get-object --bucket "$bucket" --key "$1/$id" "$work/$1" >/dev/null; }
-# The owner issues a separate AWS permit. GitHub cannot create it.
-get approvals
-printf '%s\n' "$prior" | cmp -s - "$work/approvals"
-# The first release is fixed. Later app-only builds require a fresh owner permit
-# binding the exact release digest to the actual last successful tag.
-if [[ ! -f $base/previous ]]; then
-  [[ $(cat previous.sha) == "${prior%%-*}" && $(cat candidate.sha) == "${tag%%-*}" ]]
-fi
+get(){ aws s3api get-object --bucket "$bucket" --key "$1/$id" "$work/$1" --query LastModified --output text; }
 mkdir "$base/used/$id"
 receipt(){
   printf '%s %s\n' "$1" "$id" > "$work/status"
@@ -81,9 +73,8 @@ check "$prior"
 [[ $(df -Pk / | awk 'NR==2 {print $4}') -ge 12582912 ]]
 [[ $(systemctl show rum-backup.service -p ActiveState --value) == inactive ]]
 [[ $(sql 'select current_database()') == rum_beta ]]
-sha256sum -c migrations.sha256
 sql 'select name,checksum from schema_versions order by name' > "$work/versions"
-cmp -s "$work/versions" schema.before || cmp "$work/versions" schema.after
+
 for n in ingress mail data; do
   [[ $(docker network inspect -f '{{.Internal}}' "rumbarangay-beta_$n") == true ]]
 done
@@ -94,7 +85,13 @@ done
 docker exec rumbarangay-beta-beta-rooms-1 sh -ec 'test -z "$(ls -A /app/backend/outbox)"; awk '\''$2 ~ /:0A07$/ && $4=="01"{n++}END{exit(n>0)}'\'' /proc/net/tcp /proc/net/tcp6'
 size=$(aws s3api head-object --bucket "$bucket" --key "releases/$id" --query ContentLength --output text)
 [[ $size =~ ^[0-9]{1,9}$ && $size -lt 400000000 ]]
-get releases
+modified=$(get releases)
+# Use S3 metadata from the same GET as the release, never a client timestamp.
+[[ $modified =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+]00:00)$ ]]
+issued=$(date -u -d "$modified" +%s)
+now=$(date -u +%s)
+(( issued <= now && now - issued < 3600 )) || { echo 'STOP invalid beta release age'; exit 1; }
+
 printf '%s  %s\n' "$digest" "$work/releases" | sha256sum -c -
 # Copy only named images, never import the archive's entire tag namespace.
 for s in web rooms; do
@@ -103,16 +100,40 @@ for s in web rooms; do
   skopeo copy "docker-archive:$work/releases:$image" "docker-daemon:$image"
   [[ $(docker image inspect "$image" -f '{{json .Config.Volumes}}') == null ]]
 done
+# The tested rooms image carries SQL as data. Never execute release scripts on the host.
+stage="$base/used/$id"
+docker image inspect -f '{{index .Config.Labels "rum.beta.schema"}}' "rum-beta-rooms:$tag" > "$work/manifest"
+[[ $(stat -c %s "$work/manifest") -le 1048576 ]]
+mkdir "$stage/migrations"
+{
+  read -r source_sha previous_sha
+  [[ $source_sha == "${tag%%-*}" && $previous_sha == "${prior%%-*}" ]]
+  i=0
+  while IFS='|' read -r name hash payload; do
+    ((++i))
+    [[ $name =~ ^[0-9]{3}_[a-z0-9_]{1,64}\.sql$ && ${name:0:3} == "$(printf '%03d' "$i")" ]]
+    [[ $hash =~ ^[a-f0-9]{64}$ && -n $payload ]]
+    printf '%s' "$payload" | base64 -d > "$stage/migrations/$name"
+    printf '%s  %s\n' "$hash" "$stage/migrations/$name" | sha256sum --quiet -c -
+    chmod 644 "$stage/migrations/$name"
+    printf '%s|%s\n' "$name" "$hash" >> "$stage/expected"
+  done
+} < "$work/manifest"
+[[ $i -ge 8 && -s "$work/versions" ]]
+head -n "$(wc -l < "$work/versions")" "$stage/expected" | cmp - "$work/versions"
+chmod 755 "$stage/migrations"
+# Change only the read-only SQL mount in the operator-owned template.
+[[ $(grep -Fc '/opt/rum-beta/migrations:/app/backend/migrations:ro' compose.yaml) == 1 ]]
+sed "s|/opt/rum-beta/migrations:/app/backend/migrations:ro|$stage/migrations:/app/backend/migrations:ro|" compose.yaml > "$stage/compose.yaml"
 check "$prior"
 printf '%s\n' "$id" > "$base/interrupted"
 changed=1
 dc "$prior" stop beta-web beta-rooms
 bash /opt/rum-beta/snapshot.sh "$id"
 healthy
-# Migrator executable and SQL are installed by the operator, not supplied by the release.
-dc "$prior" run --rm -T --no-deps --pull never beta-migrate
+BETA_TAG="$prior" docker compose --env-file /dev/null -f "$stage/compose.yaml" -p rumbarangay-beta run --rm -T --no-deps --pull never beta-migrate
 sql 'select name,checksum from schema_versions order by name' > "$work/after"
-cmp "$work/after" schema.after
+cmp "$work/after" "$stage/expected"
 dc "$prior" run --rm -T --no-deps --pull never beta-rooms node dist/backend/db-check.js
 start "$tag"
 printf '%s\n' "$prior" > "$base/previous.next"

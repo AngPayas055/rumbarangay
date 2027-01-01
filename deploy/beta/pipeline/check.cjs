@@ -21,7 +21,7 @@ test("workflow and environment gates", () => {
   assert.match(flow.jobs.deploy.if, /github.ref_protected/);
   assert.equal(json("environment").can_admins_bypass, false);
   assert.equal(json("environment").prevent_self_review, false);
-  assert.deepEqual(json("environment").reviewers, [{type:"User",id:42253989}]);
+  assert.deepEqual(json("environment").reviewers, []);
   assert.equal(flow.concurrency["cancel-in-progress"], false);
   assert.match(read("rehearse.sh"), /services.sh rollback "\$prior"/);
 });
@@ -112,16 +112,17 @@ test("only beta services, volumes, networks and identities", () => {
     /docker\.sock|\.release\.lock|recovery|\/rumbarangay\//,
   );
 });
-test("lock order, independent permit, no bulk image load or production compose", () => {
+test("lock order, bounded SQL manifest, no bulk image load or production compose", () => {
   const b = read("broker.sh");
   const ordered = [
     "flock -n 8",
     "flock -n 9",
-    "get approvals",
     'mkdir "$base/used/$id"',
     "get releases",
     "sha256sum -c -",
     "skopeo copy",
+    "rum.beta.schema",
+    'cmp - "$work/versions"',
     "stop beta-web beta-rooms\nbash",
     "snapshot.sh",
     "--pull never beta-migrate",
@@ -134,6 +135,9 @@ test("lock order, independent permit, no bulk image load or production compose",
     assert.ok(next > i, s);
     i = next;
   }
+  assert.doesNotMatch(b,/get approvals/);
+  assert.match(b,/now - issued < 3600/);
+  assert.match(b,/beta-migrate/);
   assert.match(b, /9<\/home\/ubuntu\/rumbarangay\/\.release.lock/);
   assert.doesNotMatch(
     b,

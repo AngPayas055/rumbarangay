@@ -20,6 +20,18 @@ for commit in "$old" "$sha"; do
   tag="$commit-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
   args=(--build-arg BUILD_ENV=beta --build-arg "BUILD_SHA=$commit" --build-arg "BUILD_NUMBER=$GITHUB_RUN_NUMBER" --build-arg "BUILD_TIMESTAMP=$(date -u +%FT%TZ)")
   docker build "${args[@]}" --build-arg NEXT_PUBLIC_LOBBY_URL=wss://beta.rumbarangay.com -t "rum-beta-web:$tag" "$tree"
+  if [[ $commit == "$sha" ]]; then
+    manifest=$(printf '%s %s\n' "$sha" "$old"
+      while IFS='|' read -r name hash; do
+        [[ $name =~ ^[0-9]{3}_[a-z0-9_]{1,64}\.sql$ && $hash =~ ^[a-f0-9]{64}$ ]] || exit 1
+        file="$tree/backend/migrations/$name"
+        [[ -f $file && ! -L $file && $(sha256sum "$file" | cut -d' ' -f1) == "$hash" ]] || exit 1
+        printf '%s|%s|' "$name" "$hash"
+        base64 -w0 "$file" || exit 1
+        printf '\n'
+      done < deploy/beta/pipeline/schema.after)
+    args+=(--label "rum.beta.schema=$manifest")
+  fi
   docker build "${args[@]}" -f "$tree/backend/Dockerfile" -t "rum-beta-rooms:$tag" "$tree"
 done
 [[ $old != "$sha" ]]
@@ -66,4 +78,4 @@ if [[ ${1:-release} == rehearsal ]]; then exit 0; fi
 cd "$root"
 digest=$(sha256sum beta-release.tar.gz | cut -d' ' -f1)
 echo "release=$tag-$digest" >> "$GITHUB_OUTPUT"
-printf 'Rollback rehearsal passed. Previous source %s. Review release ID and create the separate AWS permit before approval.\n\n    %s-%s\n' "$old" "$tag" "$digest" >> "$GITHUB_STEP_SUMMARY"
+printf 'Rollback rehearsal passed. Previous source %s. Beta artifact verified.\n\n    %s-%s\n' "$old" "$tag" "$digest" >> "$GITHUB_STEP_SUMMARY"

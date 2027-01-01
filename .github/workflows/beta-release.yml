@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   rehearse:
-    if: github.repository == 'AngPayas055/rumbarangay' && github.ref == 'refs/heads/beta-staging'
+    if: github.actor == 'AngPayas055' && github.run_attempt == 1 && github.ref_protected && github.repository == 'AngPayas055/rumbarangay' && github.ref == 'refs/heads/beta-staging'
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -27,6 +27,11 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
+      - name: Require an explicit release pin
+        run: |
+          set -euo pipefail
+          [[ $(git diff --name-only HEAD^ HEAD) == deploy/beta/pipeline/release.sha ]]
+          [[ $(cat deploy/beta/pipeline/release.sha) == "$(cat deploy/beta/pipeline/candidate.sha)" ]]
       - id: pack
         run: bash deploy/beta/pipeline/rehearse.sh
       - id: archive

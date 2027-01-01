@@ -32,9 +32,8 @@ export DOCKER_HOST=unix:///var/run/docker.sock
 # Stand-ins for S3 objects, production health and the external gate.
 aws(){
   case "$2:$6" in
-    get-object:approvals/*) cp "$base/permit" "$7";;
     head-object:releases/*) stat -c %s "$base/artifact";;
-    get-object:releases/*) cp "$base/artifact" "$7";;
+    get-object:releases/*) cp "$base/artifact" "$7" && date -u -r "$base/artifact" +%FT%TZ;;
     put-object:receipts/*) cp "$8" "$base/result";;
     *) exit 3;;
   esac
@@ -52,8 +51,12 @@ source ./broker.sh "$1"
 FIXTURE
 run(){ sudo bash "$dir/fixture.sh" "$1"; }
 reject(){ if run "$1"; then echo "unexpected acceptance"; exit 1; fi; }
-reject "$id"
-echo "$prior" | sudo tee "$base/permit" >/dev/null
+sudo touch -d '61 minutes ago' "$base/artifact"
+expired="$tag-$(printf '%064d' 1)"
+reject "$expired"
+sudo grep -Fxq "FAIL $expired" "$base/result"
+# Use a different fixture ID for the expired attempt, leaving the real ID unused.
+sudo touch "$base/artifact"
 if sudo flock -n /home/ubuntu/rumbarangay/.release.lock bash "$dir/fixture.sh" "$id"; then exit 1; fi
 [[ ! -e $base/used/$id ]]
 reject "$tag-$(printf '%064d' 0)"
