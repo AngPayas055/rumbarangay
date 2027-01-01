@@ -326,6 +326,14 @@ try {
   const starter = await post("garage", { username, op: "view" });
   assert.equal(starter.gold, 0);
   assert.equal(starter.selected, "Agila");
+  await post("garage", { username, op: "name", displayName: "<script>" }, 409);
+  await post("garage", { username, op: "name", displayName: "Other" }, 403, b);
+  await post("garage", { username, op: "name", displayName: "Manila Pilot" });
+  assert.equal(
+    (await post("garage", { username, op: "view" })).displayName,
+    "Manila Pilot",
+  );
+  assert.equal((await post("me")).profile.username, username);
   await post("garage", { username, op: "view" }, 403, b);
   await post("garage", { username, op: "manage" }, 409);
   await post(

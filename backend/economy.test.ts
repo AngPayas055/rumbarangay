@@ -29,6 +29,19 @@ test(
         [id, id.slice(0, 8), id + "@example.invalid"],
       );
     const [a, b, d] = ids;
+    for (const displayName of ["<script>", " ", "x".repeat(21)])
+      assert.ok("error" in (await economy(a, { op: "name", displayName })));
+    await economy(a, { op: "name", displayName: "Manila Pilot" });
+    assert.equal(
+      ((await economy(a, { op: "view" })) as { displayName: string })
+        .displayName,
+      "Manila Pilot",
+    );
+    assert.equal(
+      ((await economy(b, { op: "view" })) as { displayName: string })
+        .displayName,
+      null,
+    );
     const server = spawn(process.execPath, ["dist/backend/server.js"], {
       env: {
         ...process.env,

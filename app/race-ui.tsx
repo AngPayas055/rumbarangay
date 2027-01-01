@@ -83,7 +83,8 @@ export function ModeSelection({ settings }: { settings: () => void }) {
     try {
       const notices = await accountRequest("notices").catch(() => null);
       const closed = notices?.notices?.find(
-        (n: { kind: string }) => n.kind === "Maintenance" || n.kind === "Draining",
+        (n: { kind: string }) =>
+          n.kind === "Maintenance" || n.kind === "Draining",
       );
       if (closed) {
         if (!controller.signal.aborted) window.alert(closed.body);
@@ -125,10 +126,28 @@ export function ModeSelection({ settings }: { settings: () => void }) {
           </h1>
           <AccountButton />
           <button
+            className="menuShop"
+            onClick={() =>
+              garage.setState({
+                open: true,
+                shop: true,
+                preview: selected,
+                angle: 2.08,
+              })
+            }
+          >
+            Shop
+          </button>
+          <button
             className="openGarage"
             aria-label="Garage"
             onClick={() =>
-              garage.setState({ open: true, preview: selected, angle: 2.08 })
+              garage.setState({
+                open: true,
+                shop: false,
+                preview: selected,
+                angle: 2.08,
+              })
             }
           >
             &#9648;&#9648;&#9648; Garage <span>{selected} &#8599;</span>

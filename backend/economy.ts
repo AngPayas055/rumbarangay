@@ -17,6 +17,15 @@ const finish = z.strictObject({
 });
 const revision = z.number().int().nonnegative().max(2147483647);
 const command = z.discriminatedUnion("op", [
+  z.strictObject({
+    op: z.literal("name"),
+    displayName: z
+      .string()
+      .trim()
+      .min(2)
+      .max(20)
+      .regex(/^[\p{L}\p{N}][\p{L}\p{N} _.-]*$/u),
+  }),
   z.strictObject({ op: z.literal("view"), race: z.uuid().optional() }),
   z.strictObject({
     op: z.literal("equip"),
@@ -184,6 +193,13 @@ async function execute(c: PoolClient, id: string, m: z.infer<typeof command>) {
     [id],
   );
   requireRow(progress);
+  if (m.op === "name") {
+    // Account preferences share one JSONB document. Only change this key.
+    await query(
+      "UPDATE players SET controls=jsonb_set(controls,'{displayName}',to_jsonb($2::text)) WHERE id=$1",
+      [id, m.displayName],
+    );
+  }
   if (m.op === "buy") {
     const prior = await one(
       "SELECT item FROM economy_events WHERE player_id=$1 AND request=$2",
@@ -243,7 +259,7 @@ async function execute(c: PoolClient, id: string, m: z.infer<typeof command>) {
   return {
     ...progress,
     ...(await one(
-      "SELECT selected,paints,revision FROM player_garage WHERE player_id=$1",
+      "SELECT selected,paints,revision, (SELECT controls->>'displayName' FROM players WHERE id=$1) AS \"displayName\" FROM player_garage WHERE player_id=$1",
       [id],
     )),
     owned: items.map((i) => i.id),

@@ -18,6 +18,8 @@ function close() {
     ...(wallet?.revision ? { paints: wallet.paints } : {}),
     zoom: 1,
     open: false,
+    shop: false,
+    tryOn: null,
     dragging: false,
     rev: 0,
   });
@@ -27,6 +29,8 @@ export function Garage({ lobby = false }: { lobby?: boolean }) {
     selected = garage((s) => s.selected),
     paints = garage((s) => s.paints),
     unsaved = garage((s) => s.unsaved);
+  const shop = garage((s) => s.shop),
+    trial = garage((s) => s.tryOn);
   const kart = roster[preview],
     paint = paintFor(preview);
   const busy = garage((s) => s.busy),
@@ -113,7 +117,7 @@ export function Garage({ lobby = false }: { lobby?: boolean }) {
       </div>
       <div className="garagePanel">
         <div className="bayTitle">
-          <strong>&#9648;&#9648;&#9648;</strong> GARAGE
+          <strong>&#9648;&#9648;&#9648;</strong> {shop ? "SHOP" : "GARAGE"}
         </div>
         <div className="garageContent">
           <GarageBalance />
@@ -128,73 +132,92 @@ export function Garage({ lobby = false }: { lobby?: boolean }) {
               </button>
             ))}
           </div>
-          <div className="garageHeading">
-            <h1>{preview}</h1>
-            <button onClick={() => garage.setState({ rev: performance.now() })}>
-              &#9654; Engine preview
-            </button>
-          </div>
-          <small>{kart.role.toUpperCase()}</small>
-          <p>{kart.description}</p>
-          <div className="paints">
-            {(["body", "accent", "spoiler"] as const).map((slot) => (
-              <label key={slot}>
-                <input
-                  type="color"
-                  aria-label={slot}
-                  value={"#" + paint[slot]}
-                  onChange={(e) => recolor(slot, e.target.value)}
-                />
-                {slot}
-              </label>
-            ))}
-            <button
-              aria-label="Reset colors"
-              title="Reset colors"
-              onClick={() =>
-                saveGarage(selected, {
-                  ...paints,
-                  [preview]: { ...paint, ...kart.paint },
-                })
-              }
-            >
-              &#8634;
-            </button>
-          </div>
+          {!shop && (
+            <>
+              <div className="garageHeading">
+                <h1>{preview}</h1>
+                <button
+                  onClick={() => garage.setState({ rev: performance.now() })}
+                >
+                  &#9654; Engine preview
+                </button>
+              </div>
+              <small>{kart.role.toUpperCase()}</small>
+              <p>{kart.description}</p>
+              <div className="paints">
+                {(["body", "accent", "spoiler"] as const).map((slot) => (
+                  <label key={slot}>
+                    <input
+                      type="color"
+                      aria-label={slot}
+                      value={"#" + paint[slot]}
+                      onChange={(e) => recolor(slot, e.target.value)}
+                    />
+                    {slot}
+                  </label>
+                ))}
+                <button
+                  aria-label="Reset colors"
+                  title="Reset colors"
+                  onClick={() =>
+                    saveGarage(selected, {
+                      ...paints,
+                      [preview]: { ...paint, ...kart.paint },
+                    })
+                  }
+                >
+                  &#8634;
+                </button>
+              </div>
+            </>
+          )}
           <Shop />
-          <div className="ratings">
-            {(Object.keys(labels) as (keyof typeof labels)[]).map((key) => {
-              const pct = Math.round(kart.stats[key] * 100);
-              return (
-                <div key={key}>
-                  <span>{labels[key]}</span>
-                  <div>
-                    <i style={{ width: (pct - 70) / 0.52 + "%" }} />
-                  </div>
-                  <span className="value">
-                    {key === "speed"
-                      ? Math.round(cfg.max * 3.6 * kart.stats.speed) + " km/h"
-                      : pct + "%"}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-          <div className="reference">
-            100% = Agila &nbsp; / &nbsp; Higher weight resists contact
-          </div>
+          {!shop && (
+            <>
+              <div className="ratings">
+                {(Object.keys(labels) as (keyof typeof labels)[]).map((key) => {
+                  const pct = Math.round(kart.stats[key] * 100);
+                  return (
+                    <div key={key}>
+                      <span>{labels[key]}</span>
+                      <div>
+                        <i style={{ width: (pct - 70) / 0.52 + "%" }} />
+                      </div>
+                      <span className="value">
+                        {key === "speed"
+                          ? Math.round(cfg.max * 3.6 * kart.stats.speed) +
+                            " km/h"
+                          : pct + "%"}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="reference">
+                100% = Agila &nbsp; / &nbsp; Higher weight resists contact
+              </div>
+            </>
+          )}
           {unsaved && (
             <p role="status">
               Storage unavailable. Changes last for this session.
             </p>
           )}
         </div>
+        {trial && (
+          <button
+            className="trialStop"
+            onClick={() => garage.setState({ tryOn: null })}
+          >
+            Previewing {trial.title} &#215; Clear
+          </button>
+        )}
         <div className="garageActions">
           <button onClick={close}>
             {lobby ? "Return to Lobby" : "Return to Main Menu"}
           </button>
           <button
-            disabled={busy || (!!owner && !wallet)}
+            disabled={busy || !!trial || (!!owner && !wallet)}
             onClick={async () => {
               if (await equip(preview)) close();
             }}

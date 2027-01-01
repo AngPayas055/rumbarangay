@@ -30,6 +30,7 @@ export function Shop() {
     paints = garage((s) => s.paints),
     busy = garage((s) => s.busy),
     error = garage((s) => s.error);
+  const trial = garage((s) => s.tryOn);
   const [slot, select] = useState<Kind | "history">("wheels");
   if (!owner)
     return (
@@ -41,6 +42,7 @@ export function Shop() {
   const paint = paintFor(preview);
   function wear(kind: Kind, id?: string) {
     garage.setState({
+      tryOn: null,
       paints: { ...paints, [preview]: { ...paint, [kind]: id } },
     });
   }
@@ -64,7 +66,10 @@ export function Shop() {
               <button
                 key={k}
                 aria-pressed={slot === k}
-                onClick={() => select(k)}
+                onClick={() => {
+                  garage.setState({ tryOn: null });
+                  select(k);
+                }}
               >
                 {k}
               </button>
@@ -120,14 +125,26 @@ export function Shop() {
                     active = paint[slot] === i.id;
                   return (
                     <div className="pitLine" key={i.id}>
-                      <span>
-                        {i.title}
+                      <button
+                        className="previewItem"
+                        aria-pressed={trial?.id === i.id}
+                        disabled={busy}
+                        onClick={() =>
+                          garage.setState({
+                            tryOn: trial?.id === i.id ? null : i,
+                          })
+                        }
+                      >
+                        {i.title}{" "}
+                        <span>
+                          {trial?.id === i.id ? "Previewing" : "Preview"}
+                        </span>
                         <small>
                           {owned
                             ? "Owned"
                             : "LV " + i.minimum + " · " + i.price + " gold"}
                         </small>
-                      </span>
+                      </button>
                       <button
                         disabled={
                           busy || (!owned && (locked || wallet.gold < i.price))
@@ -138,6 +155,7 @@ export function Shop() {
                           else if (await buy(i)) {
                             const current = garage.getState();
                             garage.setState({
+                              tryOn: null,
                               paints: {
                                 ...current.paints,
                                 [preview]: {

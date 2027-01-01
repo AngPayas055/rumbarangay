@@ -14,6 +14,7 @@ export type Item = {
   available: boolean;
 };
 type Wallet = {
+  displayName?: string | null;
   selected: Model;
   paints: Finishes;
   revision: number;
@@ -37,6 +38,8 @@ type Post = (action: string, data: Record<string, unknown>) => Promise<Wallet>;
 let post: Post,
   generation = 0;
 export const garage = create(() => ({
+  shop: false,
+  tryOn: null as Item | null,
   selected: "Agila" as Model,
   paints: {} as Finishes,
   open: false,

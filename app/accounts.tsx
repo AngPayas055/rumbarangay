@@ -1,4 +1,4 @@
-import { selectGarage } from "../game/garage";
+import { selectGarage, garage, level, syncGarage } from "../game/garage";
 import { useBackdrop } from "./use-backdrop";
 import { selectControls } from "../game/controls";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -52,7 +52,47 @@ async function refresh() {
   useAccount.setState({ enabled: !!enabled, profile: profile ?? null });
 }
 
+function DisplayName({ username }: { username: string }) {
+  const wallet = garage((s) => s.wallet),
+    busy = garage((s) => s.busy),
+    error = garage((s) => s.error);
+  const [saved, setSaved] = useState(false);
+  if (!wallet) return null;
+  return (
+    <form
+      className="nameEditor"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const displayName = String(
+          new FormData(e.currentTarget).get("displayName"),
+        ).trim();
+        setSaved(!!(await syncGarage({ op: "name", displayName })));
+      }}
+    >
+      <label>
+        Display name
+        <input
+          key={wallet.displayName ?? username}
+          name="displayName"
+          required
+          minLength={2}
+          maxLength={20}
+          defaultValue={wallet.displayName || username}
+          onChange={() => setSaved(false)}
+        />
+      </label>
+      <button disabled={busy}>Save name</button>
+      <p role="status">
+        {error ||
+          (saved
+            ? "Name saved"
+            : "2-20 letters or numbers. Spaces, dots, underscores and hyphens allowed after the first character.")}
+      </p>
+    </form>
+  );
+}
 function DriverProfile({ player: p }: { player: Profile }) {
+  const name = garage((s) => s.wallet?.displayName) || p.username;
   return (
     <>
       <div className="driverIdentity">
@@ -74,12 +114,14 @@ function DriverProfile({ player: p }: { player: Profile }) {
         </svg>
         <div>
           <small>Driver profile</small>
-          <h1 style={{ fontSize: `min(32px, ${98 / p.username.length}cqi)` }}>
-            {p.username}
+          <h1 style={{ fontSize: `min(32px, ${98 / name.length}cqi)` }}>
+            {name}
           </h1>
+          <div>@{p.username}</div>
           <span>Joined {new Date(p.createdAt).toLocaleDateString()}</span>
         </div>
       </div>
+      <DisplayName username={p.username} />
       <h2>Lifetime multiplayer stats</h2>
       <dl className="driverStats">
         {Object.entries({
@@ -244,6 +286,7 @@ export function AccountButton() {
   const backdrop = useBackdrop(
     !busy && !link ? () => dialog.current?.close() : undefined,
   );
+  const wallet = garage((s) => s.wallet);
   const signed = profile && !link;
   const creating = page === "register" || page === "reset";
   return (
@@ -259,7 +302,20 @@ export function AccountButton() {
             );
           }}
         >
-          {profile ? "@" + profile.username : "Sign in"}
+          {profile ? (
+            <>
+              <span className="menuName">
+                {wallet?.displayName || "@" + profile.username}
+              </span>
+              {wallet && (
+                <span className="menuBalance">
+                  LV {level(wallet.xp)} &nbsp; &#9670; {wallet.gold} GOLD
+                </span>
+              )}
+            </>
+          ) : (
+            "Sign in"
+          )}
         </button>
       )}
       <dialog

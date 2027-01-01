@@ -390,3 +390,90 @@
     color: white;
   }
 }
+.garage .trialStop {
+  background: #123952;
+  color: #7ffff0;
+  flex: none;
+  border: 1px solid #65ffe1;
+}
+.pitLine .previewItem {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  background: #0c263f;
+  border-color: transparent;
+  overflow-wrap: anywhere;
+}
+.previewItem span {
+  color: #66ffde;
+  font-size: 11px;
+  margin-left: 4px;
+}
+.pitLine .previewItem[aria-pressed="true"] {
+  background: #155364;
+  color: white;
+  border-color: #64ffe0;
+}
+.previewItem small {
+  margin: 4px 0 0;
+  letter-spacing: 0;
+}
+.circuitTop .menuName,
+.circuitTop .menuBalance {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.circuitTop .menuBalance {
+  color: #ffda48;
+  font: bold 11px Arial;
+  margin-top: 3px;
+}
+.circuitTop .menuShop {
+  width: auto;
+  color: #071529;
+  background: #ffda48;
+  padding: 8px 14px;
+}
+.accountPanel .nameEditor {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 6px;
+  margin-block: 12px;
+}
+.nameEditor p {
+  grid-column: 1/-1;
+  font-size: 12px;
+}
+.accountPanel .nameEditor input {
+  min-width: 0;
+  width: 100%;
+}
+@media (max-width: 960px), (max-height: 550px) {
+  .circuitScreen .circuitTop {
+    gap: 6px;
+  }
+  .circuitScreen .circuitTop .openGarage {
+    gap: 4px;
+  }
+  .circuitScreen .circuitTop .menuShop {
+    padding: 6px;
+    font-size: 12px;
+  }
+  .circuitScreen .circuitTop .accountEntry {
+    padding: 3px 6px;
+    min-width: 92px;
+  }
+  .circuitScreen .circuitTop .menuBalance {
+    font-size: 10px;
+  }
+}
+@media (max-width: 720px) {
+  .circuitTop .openGarage span {
+    display: none;
+  }
+  .circuitScreen .circuitTop > h1 {
+    font-size: clamp(15px, 3.6vw, 24px);
+  }
+}

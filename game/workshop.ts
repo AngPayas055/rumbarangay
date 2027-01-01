@@ -143,7 +143,9 @@ export function workshop(engine: Engine) {
       if (!dragging) spin += dt * 0.29;
       kart.yaw = angle + spin;
       kart.model = preview;
-      render(kart, paintFor(preview), dt, 0);
+      const { tryOn } = garage.getState();
+      const base = paintFor(preview);
+      render(kart, tryOn ? { ...base, [tryOn.kind]: tryOn.id } : base, dt, 0);
       scene.render();
     },
   };
