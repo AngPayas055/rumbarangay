@@ -1,4 +1,4 @@
-import { Shop } from "./shop";
+import { GarageBalance, Shop } from "./shop";
 import { useEffect, useRef } from "react";
 import {
   garage,
@@ -112,10 +112,11 @@ export function Garage({ lobby = false }: { lobby?: boolean }) {
         <div className="spinHint">&harr; &nbsp; DRAG TO ROTATE</div>
       </div>
       <div className="garagePanel">
+        <div className="bayTitle">
+          <strong>&#9648;&#9648;&#9648;</strong> GARAGE
+        </div>
         <div className="garageContent">
-          <div className="bayTitle">
-            <strong>&#9648;&#9648;&#9648;</strong> GARAGE
-          </div>
+          <GarageBalance />
           <div className="lineup">
             {models.map((m) => (
               <button

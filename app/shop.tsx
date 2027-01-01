@@ -8,6 +8,21 @@ import {
   type Kind,
 } from "../game/garage";
 const kinds = ["wheels", "skin", "avatar"] as const;
+export function GarageBalance() {
+  const wallet = garage((s) => s.wallet);
+  if (!wallet) return null;
+  return (
+    <div className="garageBalance">
+      <div className="pitBalance">
+        <b>LV {level(wallet.xp)}</b>
+        <span>{wallet.xp % 500} / 500 EXP</span>
+        <strong>◆ {wallet.gold} GOLD</strong>
+      </div>
+      <progress max={500} value={wallet.xp % 500} aria-label="Level progress" />
+    </div>
+  );
+}
+
 export function Shop() {
   const owner = garage((s) => s.owner),
     wallet = garage((s) => s.wallet),
@@ -30,7 +45,7 @@ export function Shop() {
     });
   }
   return (
-    <section className="pitShop">
+    <div className="pitShop" role="region" aria-label="Cosmetics and history">
       {error && (
         <div role="alert">
           {error}{" "}
@@ -41,20 +56,10 @@ export function Shop() {
       )}
       {wallet ? (
         <>
-          <div className="pitBalance">
-            <b>LV {level(wallet.xp)}</b>
-            <span>{wallet.xp % 500} / 500 EXP</span>
-            <strong>◆ {wallet.gold} GOLD</strong>
-          </div>
-          <progress
-            max={500}
-            value={wallet.xp % 500}
-            aria-label="Level progress"
-          />
           {wallet.revision === 0 && (
             <p>Select Kart to save this device’s free paint to your account.</p>
           )}
-          <nav>
+          <div className="pitTabs" role="group" aria-label="Garage categories">
             {[...kinds, "history" as const].map((k) => (
               <button
                 key={k}
@@ -64,7 +69,7 @@ export function Shop() {
                 {k}
               </button>
             ))}
-          </nav>
+          </div>
           {slot === "history" ? (
             <>
               <p>Last 50 transactions · Philippine time</p>
@@ -168,7 +173,7 @@ export function Shop() {
       ) : busy ? (
         "Syncing garage…"
       ) : null}
-    </section>
+    </div>
   );
 }
 export function Reward({ race }: { race: string }) {

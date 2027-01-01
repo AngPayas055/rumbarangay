@@ -39,7 +39,13 @@
 .bayTitle {
   font: 1000 italic clamp(18px, 3.5vh, 38px) Arial;
   letter-spacing: -0.04em;
-  margin-bottom: 1.6vh;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding-right: 54px;
+  min-height: 56px;
+  padding-top: env(safe-area-inset-top);
 }
 .bayTitle strong {
   color: #52ffef;
@@ -66,8 +72,9 @@
   overscroll-behavior: contain;
   overflow: auto;
   touch-action: pan-y;
-  margin: auto 0;
-  padding: 3vh 0 2vh;
+  flex: 1;
+  min-height: 0;
+  padding: 0 5px 2vh 0;
   scrollbar-width: thin;
 }
 .garage button {
@@ -279,7 +286,7 @@
   padding: 12px 0;
   font-size: 13px;
 }
-.pitShop nav,
+.pitTabs,
 .pitBalance,
 .pitLine {
   display: flex;
@@ -287,10 +294,10 @@
   justify-content: space-between;
   gap: 4px;
 }
-.pitShop nav {
+.pitTabs {
   margin: 10px 0;
 }
-.pitShop nav button {
+.pitTabs button {
   flex: 1;
   text-transform: capitalize;
   font-size: clamp(11px, 1vw, 14px);
@@ -320,7 +327,41 @@
 .pitBalance b {
   color: #64ffe0;
 }
-.pitShop progress {
+.garageBalance {
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  background: #081a32;
+  border: 1px solid #52ffef44;
+  border-radius: 10px;
+  font: bold clamp(11px, 1vw, 15px) Arial;
+  font-variant-numeric: tabular-nums;
+}
+.pitBalance {
+  flex-wrap: wrap;
+}
+.pitBalance b,
+.pitLine b {
+  font-size: inherit;
+}
+.pitLine small {
+  letter-spacing: normal;
+}
+.pitLine > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pitLine button {
+  flex: none;
+}
+.pitTabs {
+  flex-wrap: wrap;
+}
+.garage .pitTabs button {
+  min-width: 5em;
+}
+.garageBalance progress {
+  display: block;
+  margin-top: 5px;
   accent-color: #64ffe0;
   width: 100%;
   height: 8px;
