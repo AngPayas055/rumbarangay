@@ -109,6 +109,8 @@ for (const password of [null, "wrong"]) {
     "/rooms",
     "/health",
     "/version",
+    "/manifest.webmanifest",
+    "/sw.js",
     "/account/me",
     "/matchmake/create/private",
   ])
@@ -174,6 +176,20 @@ try {
     return p;
   }
   const a = await open("qa", gate, true);
+  await expect(a.locator("link[rel=manifest]")).toHaveAttribute(
+    "crossorigin",
+    "use-credentials",
+  );
+  const session = await a.context().newCDPSession(a);
+  const manifest = await session.send("Page.getAppManifest");
+  assert.deepEqual(manifest.errors, []);
+  const app = JSON.parse(manifest.data);
+  assert.equal(app.name, "Rumbarangay Beta");
+  assert.equal(app.display, "standalone");
+  await session.detach();
+  await expect(a.getByRole("button", { name: /Install App/ })).toBeVisible({
+    timeout: 20000,
+  });
   const b = await open("other", process.env.SECOND_TEST_PASSWORD, false);
   const saved = await a.context().storageState();
   const reopened = await browser.newPage({ storageState: saved });

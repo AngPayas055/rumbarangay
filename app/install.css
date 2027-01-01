@@ -1,0 +1,100 @@
+.circuitScreen .circuitTitle {
+  flex-wrap: wrap;
+  gap: clamp(4px, 1vw, 10px);
+}
+.circuitScreen .circuitTitle .pwaInstall,
+.circuitScreen .circuitTitle .pwaUpdate,
+.pwaGuide .pwaDone {
+  color: #04182c;
+  background: #5cfce1;
+  border: 1px solid #acffed;
+  box-shadow: 0 2px 14px #45ffcf25;
+  white-space: nowrap;
+  font-weight: 900;
+}
+.circuitScreen .circuitTitle .pwaUpdate {
+  background: #ffdd45;
+  border-color: #ffe998;
+}
+.pwaGuide {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(445px, 92vw);
+  max-height: 88dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  border-radius: 18px;
+  border: 1px solid #3dc7c4;
+  padding: clamp(14px, 3vh, 24px);
+  background: linear-gradient(145deg, #102e50, #07172e);
+  color: #f2faff;
+  text-align: left;
+  font:
+    normal 15px/1.45 Arial,
+    sans-serif;
+  letter-spacing: normal;
+}
+.pwaGuide::backdrop {
+  background: #02091dcc;
+}
+.pwaGuide .pwaEyebrow {
+  color: #68ffe7;
+  font: bold 11px Arial;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+.circuitScreen .pwaGuide h2 {
+  font: italic 1000 28px Arial;
+  margin: 5px 0 12px;
+  color: white;
+}
+.pwaPlatforms {
+  display: flex;
+  gap: 4px;
+}
+.circuitScreen .pwaGuide button {
+  position: static;
+  flex: 1;
+  width: auto;
+  min-height: 40px;
+  font: bold 13px Arial;
+  padding: 5px;
+  letter-spacing: 0;
+  margin: 0;
+  border-radius: 9px;
+  white-space: normal;
+}
+.circuitScreen .pwaGuide button[aria-pressed="true"] {
+  background: #135361;
+  color: #6dffe9;
+  border-color: currentColor;
+}
+.circuitScreen .pwaGuide p {
+  margin: 12px 0;
+  line-height: 1.4;
+}
+.circuitScreen .pwaGuide p + p {
+  font-size: 13px;
+  color: #b9cce2;
+}
+.circuitScreen .pwaGuide .pwaDone {
+  width: 100%;
+  background: #63ffe4;
+  color: #071532;
+}
+@media (max-width: 740px) {
+  .circuitScreen .circuitTitle small {
+    font-size: 9px;
+    letter-spacing: 1px;
+  }
+}
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  body {
+    overscroll-behavior: none;
+  }
+  .game {
+    height: 100dvh;
+  }
+}

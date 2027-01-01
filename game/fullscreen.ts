@@ -1,12 +1,19 @@
 const key = "rumbarangay.fullscreen.seen";
 let seen = false;
+export function isStandalone() {
+  return (
+    matchMedia("(display-mode: standalone)").matches ||
+    matchMedia("(display-mode: minimal-ui)").matches ||
+    (matchMedia("(display-mode: fullscreen)").matches &&
+      !document.fullscreenElement) ||
+    !!(navigator as Navigator & { standalone?: boolean }).standalone
+  );
+}
 export function canRecommend() {
   return (
     typeof document.documentElement.requestFullscreen === "function" &&
     document.fullscreenEnabled !== false &&
-    !matchMedia("(display-mode: standalone)").matches &&
-    !matchMedia("(display-mode: fullscreen)").matches &&
-    !(navigator as Navigator & { standalone?: boolean }).standalone &&
+    !isStandalone() &&
     !document.fullscreenElement
   );
 }

@@ -5,7 +5,7 @@ import { useNetwork } from "../game/network";
 import { Attribution } from "./race-ui";
 import { choose, useRace } from "../game/session";
 import { useEffect, useState } from "react";
-import { canRecommend, rememberChoice } from "../game/fullscreen";
+import { canRecommend, isStandalone, rememberChoice } from "../game/fullscreen";
 import { action, clearInput, useHud } from "../game/input";
 import { preferences, levels, update } from "../game/preferences";
 function FullIcon({ exit = false }: { exit?: boolean }) {
@@ -58,19 +58,27 @@ export function Toolbar({
     return () => observer.disconnect();
   }, []);
   const recommend = useHud((s) => s.recommend);
+  const [hideToggle, setHideToggle] = useState(false);
   const [full, setFull] = useState(false);
   const [hint, setHint] = useState("");
   useEffect(() => {
     function sync() {
       setFull(!!document.fullscreenElement);
+      setHideToggle(isStandalone() && !document.fullscreenEnabled);
       if (document.fullscreenElement && useHud.getState().recommend) dismiss();
-      if (!document.fullscreenElement) {
+      if (!document.fullscreenElement && !isStandalone()) {
         try {
           screen.orientation?.unlock?.();
         } catch {}
       }
     }
-    if (document.fullscreenElement) sync();
+    if (isStandalone() && navigator.maxTouchPoints) {
+      const orientation = screen.orientation as ScreenOrientation & {
+        lock?: (mode: string) => Promise<void>;
+      };
+      void orientation?.lock?.("landscape").catch(() => {});
+    }
+    sync();
     document.addEventListener("fullscreenchange", sync);
     return () => document.removeEventListener("fullscreenchange", sync);
   }, []);
@@ -162,25 +170,27 @@ export function Toolbar({
           <button onClick={() => action("KeyC")}>CAM</button>
         </>
       )}
-      <button
-        type="button"
-        className={
-          highlight ? "fs-highlight fullscreenToggle" : "fullscreenToggle"
-        }
-        aria-label={full ? "Exit fullscreen" : "Enter fullscreen"}
-        aria-pressed={full}
-        onClick={toggle}
-      >
-        {touch ? (
-          <>
-            <FullIcon exit={full} />
-          </>
-        ) : full ? (
-          "Exit"
-        ) : (
-          "\u26f6"
-        )}
-      </button>
+      {(!hideToggle || full) && (
+        <button
+          type="button"
+          className={
+            highlight ? "fs-highlight fullscreenToggle" : "fullscreenToggle"
+          }
+          aria-label={full ? "Exit fullscreen" : "Enter fullscreen"}
+          aria-pressed={full}
+          onClick={toggle}
+        >
+          {touch ? (
+            <>
+              <FullIcon exit={full} />
+            </>
+          ) : full ? (
+            "Exit"
+          ) : (
+            "\u26f6"
+          )}
+        </button>
+      )}
       {driving && (
         <button aria-label="Pause" onClick={() => action("Escape")}>
           &#8545;

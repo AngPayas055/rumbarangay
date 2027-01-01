@@ -116,7 +116,8 @@ export function ModeSelection({ settings }: { settings: () => void }) {
             textShadow: "0 1px 3px black",
           }}
         >
-          v{build.version} #{build.build} {build.sha}
+          {build.environment.toUpperCase()} &middot; v{build.version} &middot;
+          Build {build.build} &middot; {build.sha}
         </small>
       )}
       <div className="picker" inert={busy}>
@@ -156,7 +157,7 @@ export function ModeSelection({ settings }: { settings: () => void }) {
         <Notices />
         <div className="circuitTitle">
           <small>CHOOSE CIRCUIT</small>
-          <Install />
+          {!busy && <Install />}
           <Rejoin
             join={(resumeCode) =>
               useNetwork.setState({ open: true, resumeCode })
