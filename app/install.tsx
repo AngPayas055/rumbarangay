@@ -5,26 +5,70 @@ import { Backdrop } from "./backdrop";
 import "./install.css";
 
 type InstallEvent = Event & {
+  userChoice?: Promise<{ outcome: string }>;
   prompt: () => Promise<{ outcome?: string } | undefined>;
 };
+// Build 14 stored both installs and dismissals as "1". Ignore that ambiguous flag.
+const seenKey = "rumbarangay.install.dismissed.v2";
+let dismissedAt = 0;
+function markDismissal(time: number) {
+  dismissedAt = time;
+  try {
+    if (time) localStorage.setItem(seenKey, String(time));
+    else localStorage.removeItem(seenKey);
+  } catch {
+    /* Still works for this tab. */
+  }
+}
+function recentlyDismissed() {
+  try {
+    dismissedAt = Number(localStorage.getItem(seenKey));
+  } catch {}
+  const age = Date.now() - dismissedAt;
+  return age >= 0 && age < 7 * 86400000;
+}
+
 let pending: InstallEvent | undefined;
-let installed = false;
 if (typeof window !== "undefined") {
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
-    installed = false;
     pending = e as InstallEvent;
     window.dispatchEvent(new Event("rum-install"));
   });
   window.addEventListener("appinstalled", () => {
-    installed = true;
     pending = undefined;
-    window.dispatchEvent(new Event("rum-install"));
+    markDismissal(0);
   });
 }
 
-const seenKey = "rumbarangay.install.dismissed.v1";
-let dismissed = false;
+async function hasWebApp() {
+  const nav = navigator as Navigator & {
+    getInstalledRelatedApps?: () => Promise<
+      Array<{ platform: string; url?: string }>
+    >;
+  };
+  if (!nav.getInstalledRelatedApps) return false;
+  let timer: number | undefined;
+  try {
+    const apps = await Promise.race([
+      nav.getInstalledRelatedApps(),
+      new Promise<never[]>((resolve) => {
+        timer = window.setTimeout(() => resolve([]), 650);
+      }),
+    ]);
+    return apps.some(
+      (app) =>
+        app.platform === "webapp" &&
+        !!app.url &&
+        new URL(app.url, location.href).href ===
+          location.origin + "/manifest.webmanifest",
+    );
+  } catch {
+    return false;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
 
 function deviceInfo() {
   const ua = navigator.userAgent;
@@ -41,7 +85,6 @@ function deviceInfo() {
 
 function installedMode() {
   return (
-    installed ||
     isStandalone() ||
     document.referrer.startsWith("android-app://org.chromium.webapk.")
   );
@@ -59,70 +102,81 @@ export function Launch({ children }: { children: React.ReactNode }) {
       void navigator.serviceWorker
         .register("/sw.js", { updateViaCache: "none" })
         .catch(() => {});
-    try {
-      dismissed ||= localStorage.getItem(seenKey) === "1";
-    } catch {}
-    const frame = requestAnimationFrame(() => {
+    let cancelled = false;
+    let installedDuringCheck = false;
+    const installed = () => {
+      installedDuringCheck = true;
+      setWelcome(false);
+    };
+    window.addEventListener("appinstalled", installed);
+    const frame = requestAnimationFrame(async () => {
+      const mobile = isMobileBrowser();
+      const detected = mobile && (installedMode() || (await hasWebApp()));
+      if (cancelled) return;
+      if (detected) markDismissal(0);
       setWelcome(
-        isMobileBrowser() && !installedMode() && !dismissed && !location.hash,
+        mobile &&
+          !detected &&
+          !installedDuringCheck &&
+          !recentlyDismissed() &&
+          !location.hash,
       );
       setReady(true);
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+      window.removeEventListener("appinstalled", installed);
+    };
   }, []);
   if (!ready) return null;
   if (!welcome) return children;
   return (
     <InstallScreen
-      done={() => {
-        dismissed = true;
-        try {
-          localStorage.setItem(seenKey, "1");
-        } catch {}
+      done={(dismissed) => {
+        if (dismissed) markDismissal(Date.now());
         setWelcome(false);
       }}
     />
   );
 }
 
-function InstallScreen({ done }: { done: () => void }) {
+function InstallScreen({ done }: { done: (dismissed: boolean) => void }) {
   const { ios, embedded } = deviceInfo();
   const [guide, show] = useState(false);
-  const [waiting, wait] = useState(false);
+  const [available, setAvailable] = useState(!!pending);
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current!;
-    const sync = () => {
-      if (installedMode()) done();
-      else if (pending) show(false);
-    };
+    const sync = () => setAvailable(!!pending);
+    const finish = () => done(false);
     if (!installedMode()) dialog.showModal();
-    else done();
+    else finish();
     window.addEventListener("rum-install", sync);
+    window.addEventListener("appinstalled", finish);
     return () => {
       window.removeEventListener("rum-install", sync);
+      window.removeEventListener("appinstalled", finish);
       dialog.close();
     };
   }, [done]);
   async function start() {
-    if (pending && !embedded && !ios) {
-      const event = pending;
-      pending = undefined;
-      wait(true);
-      try {
-        const result = await event.prompt();
-        if (result?.outcome === "accepted") {
-          installed = true;
-          window.dispatchEvent(new Event("rum-install"));
-          return;
-        }
-      } catch {
-        /* Browser menu fallback */
-      } finally {
-        wait(false);
-      }
-    }
+    // Keep help and Continue accessible even if the native prompt never resolves.
     show(true);
+    if (!pending || embedded || ios) return;
+    const event = pending;
+    pending = undefined;
+    setAvailable(false);
+    try {
+      const result = await event.prompt();
+      const choice = result ?? (await event.userChoice);
+      if (choice?.outcome === "accepted") {
+        markDismissal(0);
+        if (ref.current?.open) done(false);
+      }
+    } catch {
+      /* The manual instructions remain visible. */
+    }
   }
   const browser = ios ? "Safari" : "Chrome";
   return (
@@ -130,7 +184,7 @@ function InstallScreen({ done }: { done: () => void }) {
       ref={ref}
       className="installStart"
       aria-labelledby="start-title"
-      onCancel={done}
+      onCancel={() => done(true)}
     >
       <div className="startGrid">
         <div className="startArt" aria-hidden="true">
@@ -176,8 +230,8 @@ function InstallScreen({ done }: { done: () => void }) {
             {guide ? (
               <p>
                 {ios
-                  ? "In Safari, tap Share \u2192 Add to Home Screen. Enable Open as Web App if shown, then tap Add."
-                  : "In Chrome, tap \u22ee \u2192 Add to Home screen \u2192 Install."}
+                  ? "In Safari, tap Share \u2192 Add to Home Screen. Enable Open as Web App if shown, then tap Add. Already installed? Open Rumbarangay from your Home Screen."
+                  : "In Chrome, tap \u22ee and choose Install app or Add to Home screen, then Install. Already installed? Choose Open in app or find Rumbarangay in your app drawer."}
               </p>
             ) : (
               !embedded && (
@@ -188,12 +242,12 @@ function InstallScreen({ done }: { done: () => void }) {
               )
             )}
           </div>
-          {!guide && (
-            <button className="startPrimary" disabled={waiting} onClick={start}>
+          {(!guide || (available && !ios && !embedded)) && (
+            <button className="startPrimary" onClick={start}>
               &#8595; &nbsp; Install Game
             </button>
           )}
-          <button className="startContinue" onClick={done}>
+          <button className="startContinue" onClick={() => done(true)}>
             Continue in Browser
           </button>
         </div>

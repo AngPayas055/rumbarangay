@@ -10,7 +10,39 @@ try {
   expect(manifest.headers.get("content-type")).toContain(
     "application/manifest+json",
   );
-  expect((await manifest.json()).display).toBe("standalone");
+  const config = await manifest.json();
+  expect(config.display).toBe("standalone");
+  expect(config.related_applications).toContainEqual({
+    platform: "webapp",
+    url: "/manifest.webmanifest",
+  });
+  const phone = await browser.newPage({
+    userAgent: "Android",
+    viewport: { width: 720, height: 390 },
+    hasTouch: true,
+  });
+  await phone.addInitScript(() => {
+    localStorage.setItem("rumbarangay.install.dismissed.v1", "1");
+    Object.defineProperty(navigator, "getInstalledRelatedApps", {
+      value: async () => {
+        if (sessionStorage.uninstalled) return [];
+        return [
+          {
+            platform: "webapp",
+            url: location.origin + "/manifest.webmanifest",
+          },
+        ];
+      },
+    });
+  });
+  await phone.goto(url);
+  await expect(phone.locator(".pwaInstall")).toBeVisible({ timeout: 20000 });
+  await expect(phone.locator(".installStart")).toHaveCount(0);
+  await phone.evaluate(() => sessionStorage.setItem("uninstalled", "1"));
+  await phone.reload();
+  await expect(phone.locator(".installStart")).toBeVisible({ timeout: 20000 });
+  await phone.close();
+  console.log("PASS installed Android browser, uninstall, legacy flag");
   for (const mode of ["desktop", "android", "ios", "messenger", "standalone"]) {
     const p = await browser.newPage({
       viewport: {
@@ -75,7 +107,27 @@ try {
         });
         await install.click();
         await welcome.locator(".startPrimary").click();
-        await expect(install).toHaveCount(0);
+        await expect(welcome).toHaveCount(0);
+        await expect(install).toBeVisible();
+        await p.reload();
+        await expect(welcome).toBeVisible({ timeout: 20000 });
+        for (const outcome of ["dismissed", "error", "stalled", "accepted"]) {
+          await p.evaluate((outcome) => {
+            const e = new Event("beforeinstallprompt");
+            e.prompt = async () => {
+              if (outcome === "stalled") return new Promise(() => {});
+              if (outcome === "error") throw Error("Unavailable");
+              return { outcome };
+            };
+            window.dispatchEvent(e);
+          }, outcome);
+          await welcome.locator(".startPrimary").click();
+          if (outcome !== "accepted") {
+            await expect(welcome).toContainText("Open in app");
+            await expect(welcome.locator(".startContinue")).toBeEnabled();
+          }
+        }
+        await expect(install).toBeVisible({ timeout: 20000 });
       }
     }
     if (mode === "desktop") {

@@ -3,6 +3,9 @@
   "short_name": "Rumbarangay",
   "start_url": "/",
   "scope": "/",
+  "related_applications": [
+    { "platform": "webapp", "url": "/manifest.webmanifest" }
+  ],
   "display": "standalone",
   "orientation": "landscape",
   "background_color": "#10203b",
