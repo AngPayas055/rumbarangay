@@ -142,6 +142,21 @@ async function sendLink(
       target: [tokens.playerId, tokens.purpose],
       set: values,
     });
+  // Beta rooms remain on internal networks and never receive SES credentials.
+  if (
+    origin === "https://beta.rumbarangay.com" &&
+    process.env.SMTP_URL === "smtp://beta-mail:1025"
+  ) {
+    const result = await fetch("http://beta-gate:8081/send", {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(15000),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: player.email, purpose, key }),
+    });
+    if (result.status !== 204) throw Error("Mail unavailable");
+    return;
+  }
   if (!process.env.SMTP_URL) throw Error("Mail unavailable");
   const subject =
     purpose === "verify"

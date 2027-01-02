@@ -34,8 +34,6 @@ export async function request(
     body: JSON.stringify(data),
     signal: AbortSignal.timeout(12000),
   });
-  if (res.status === 401 && res.headers.has("x-beta-expired"))
-    throw Error("Beta access expired. Reload to sign in again.");
   if (action === "login" && res.status === 401)
     throw Error("Incorrect username, email or password. Please try again.");
   const body = await res.json();
@@ -441,16 +439,6 @@ export function AccountButton() {
             )}
           </fieldset>
         </form>
-        {process.env.NEXT_PUBLIC_LOBBY_URL === "wss://beta.rumbarangay.com" && (
-          <a
-            className="testerInbox"
-            href="/beta/inbox"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            My beta emails &amp; tester access
-          </a>
-        )}
       </dialog>
     </>
   );

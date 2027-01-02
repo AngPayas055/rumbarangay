@@ -13,6 +13,19 @@ ln -s rumbarangay-beta "$work/live/rumbarangay"
 sed -e 's/${FRONTEND_HOST}/play.invalid/g' -e 's/${MULTIPLAYER_HOST}/rooms.invalid/g' ../nginx/tls.template > "$work/default.conf"
 cat ../nginx/common.inc acme.inc https.inc > "$work/common.inc"
 net=rumbarangay-beta_ingress
+cat > "$work/public.yaml" <<'PUBLIC'
+services:
+  beta-gate:
+    command: [node, public.cjs]
+    environment:
+      BETA_TEST_MAIL: "1"
+    volumes: !override
+      - ./public.cjs:/app/backend/public.cjs:ro
+    healthcheck:
+      interval: 3s
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:8080/check').then(r=>process.exit(r.status===204?0:1))"]
+PUBLIC
+docker compose --env-file /dev/null -p rumbarangay-beta -f compose.yaml -f "$work/public.yaml" up -d --no-deps --pull never --no-build --wait --wait-timeout 60 beta-gate
 docker run -d --name beta-proxy-test --network "$net" \
   -v "$work/live:/etc/letsencrypt/live:ro" \
   -v "$work/default.conf:/etc/nginx/conf.d/default.conf:ro" \

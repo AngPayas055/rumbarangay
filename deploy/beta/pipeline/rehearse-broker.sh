@@ -39,7 +39,7 @@ aws(){
   esac
 }
 systemctl(){ echo inactive; }
-curl(){ if [[ "$*" == *http_code* ]]; then echo 401; fi; return 0; }
+curl(){ case "$*" in *beta/inbox*) echo 404;; *http_code*) echo 200;; esac; return 0; }
 docker(){
   if [[ $1 == inspect && ${!#} =~ ^rumbarangay-(frontend|backend|nginx|postgres)-1$ ]]; then
     echo healthy

@@ -10,8 +10,6 @@ const [, , ip, pin] = process.argv;
 assert(isIPv4(ip) && pin && process.env.GITHUB_ACTIONS === "true");
 const host = "beta.rumbarangay.com",
   origin = "https://" + host;
-const gate = process.env.BETA_TEST_PASSWORD;
-assert(gate && gate.length === 48);
 const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8", timeout: 15000 }).trim();
 const project = "rumbarangay-beta";
@@ -105,23 +103,15 @@ function probe(path, password, ws = false) {
 for (const password of [null, "wrong"]) {
   for (const path of [
     "/",
-    "/_next/static/test.js",
-    "/rooms",
     "/health",
     "/version",
     "/manifest.webmanifest",
     "/sw.js",
-    "/account/me",
-    "/matchmake/create/private",
   ])
-    assert.equal(await probe(path, password), 401, path);
-  assert.equal(await probe("/test/room", password, true), 401);
+    assert.equal(await probe(path, password), 200, path);
+  assert.equal(await probe("/beta/inbox", password), 404);
+  assert.equal(await probe("/beta/login", password), 303);
 }
-assert.equal(await probe("/beta/inbox", null), 303);
-console.log(
-  "Missing and invalid sessions denied on UI, assets, SSE, API and WebSocket upgrades",
-);
-
 const browser = await chromium.launch({
   args: [
     "--enable-unsafe-swiftshader",
@@ -130,52 +120,19 @@ const browser = await chromium.launch({
   ],
 });
 try {
-  async function open(name, password, remember) {
-    // Each tester opens the inbox in a second tab in their own browser context.
-    const context = await browser.newContext({
-      viewport: { width: 1200, height: 750 },
-    });
-    const p = await context.newPage();
+  async function open() {
+    const p = await browser.newPage({ viewport: { width: 1200, height: 750 } });
     p.setDefaultTimeout(20000);
     await p.goto(origin);
-    const enter = async (pw) => {
-      await p.getByLabel("Tester name").fill(name);
-      await p.getByLabel("Tester password").fill(pw);
-      if (remember) await p.getByRole("checkbox").check();
-      const [response] = await Promise.all([
-        p.waitForResponse(
-          (r) =>
-            r.url() === origin + "/beta/login" &&
-            r.request().method() === "POST",
-        ),
-        p.getByRole("button", { name: "Enter beta" }).click(),
-      ]);
-      assert.equal(
-        response.status(),
-        pw === password ? 303 : 401,
-        "tester sign-in",
-      );
-    };
-    if (remember) {
-      await enter("wrong");
-      await expect(p.getByRole("alert")).toBeVisible();
-    }
-    await enter(password);
     await expect(
       p.getByRole("heading", { name: "RUMBARANGAY BETA", exact: true }),
     ).toBeVisible({ timeout: 20000 });
-    const cookie = (await p.context().cookies()).find(
-      (c) => c.name === "__Host-rum_beta",
-    );
-    assert(cookie?.httpOnly && cookie.secure && cookie.sameSite === "Lax");
     assert(
-      remember
-        ? cookie.expires > Date.now() / 1000 + 6 * 86400
-        : cookie.expires === -1,
+      !(await p.context().cookies()).some((c) => c.name === "__Host-rum_beta"),
     );
     return p;
   }
-  const a = await open("qa", gate, true);
+  const a = await open();
   await expect(a.locator("link[rel=manifest]")).toHaveAttribute(
     "crossorigin",
     "use-credentials",
@@ -190,17 +147,7 @@ try {
   await expect(a.getByRole("button", { name: /Install App/ })).toBeVisible({
     timeout: 20000,
   });
-  const b = await open("other", process.env.SECOND_TEST_PASSWORD, false);
-  const saved = await a.context().storageState();
-  const reopened = await browser.newPage({ storageState: saved });
-  await reopened.goto(origin + "/beta/inbox");
-  await expect(
-    reopened.getByRole("heading", { name: "My beta emails" }),
-  ).toBeVisible();
-  await reopened.close();
-  console.log(
-    "Tester login, persistent and session-only cookies, restored access passed",
-  );
+  const b = await open();
   async function post(action, data = {}, expected = 200, page = a) {
     const result = await page.evaluate(
       async ([action, body]) => {
@@ -237,49 +184,48 @@ try {
   };
   await post("register", { ...second, confirmation: second.password }, 201, b);
   async function bothLinks(purpose) {
-    const views = await Promise.all(
-      [a, b].map(async (p, i) => {
-        const inbox = await p.context().newPage();
-        // Forgot-password returns before the mail send completes. Only refresh
-        // the private inbox, never submit a second reset request.
-        const links = inbox.locator('a[href^="/#' + purpose + '="]');
-        const otherEmail = i === 0 ? second.email : email;
-        let html;
-        const deadline = Date.now() + 10000;
-        for (;;) {
-          const response = await inbox.goto(origin + "/beta/inbox");
-          assert.equal(response.status(), 200);
-          assert.match(response.headers()["cache-control"], /no-store/);
-          html = await response.text();
-          assert(!html.includes(otherEmail));
-          const count = await links.count();
-          if (count === 1) break;
-          assert.equal(count, 0, "Duplicate private account links");
-          assert(Date.now() < deadline, "Missing private " + purpose + " link");
-          await new Promise((resolve) => setTimeout(resolve, 500));
+    const subject =
+      "[BETA] " +
+      (purpose === "verify"
+        ? "Verify your Rumbarangay account"
+        : "Reset your Rumbarangay password");
+    const tokens = JSON.parse(
+      docker(
+        "exec",
+        service("rooms"),
+        "node",
+        "-e",
+        `
+      const get = path => fetch("http://beta-mail:8025/api/v1/"+path).then(r=>r.json());
+      (async()=>{
+        for(let i=0;i<20;i++){
+          const list=(await get("messages")).messages.filter(m=>m.Subject===process.argv[1]);
+          if(list.length===2){
+            const result=[];
+            for(const email of process.argv.slice(3)){
+              const m=list.find(m=>m.To.length===1 && m.To[0].Address===email);
+              if(!m)process.exit(1);
+              const full=await get("message/"+m.ID);
+              result.push(full.Text.split(process.argv[2])[1]?.slice(0,43));
+            }
+            console.log(JSON.stringify(result));return;
+          }
+          await new Promise(r=>setTimeout(r,400));
         }
-        const token = (await links.getAttribute("href")).split("=")[1];
-        assert(/^[\w-]{43}$/.test(token));
-        // Test the server separately from the inbox's restrictive browser CSP.
-        const session = (await p.context().cookies()).find(
-          (c) => c.name === "__Host-rum_beta",
-        );
-        assert.equal(await probe("/beta/inbox", session.value), 200);
-        assert.equal(
-          await probe(
-            "/beta/inbox?email=" + encodeURIComponent(otherEmail),
-            session.value,
-          ),
-          403,
-        );
-        await inbox.close();
-        return { html, token };
-      }),
+        process.exit(1);
+      })().catch(()=>process.exit(1))
+    `,
+        subject,
+        origin + "/#" + purpose + "=",
+        email,
+        second.email,
+      ),
     );
-    // Check the entire response without including private material in assertion logs.
-    assert(!views[0].html.includes(views[1].token));
-    assert(!views[1].html.includes(views[0].token));
-    return views.map((view) => view.token);
+    assert(
+      tokens.every((t) => typeof t === "string" && /^[\w-]{43}$/.test(t)) &&
+        tokens[0] !== tokens[1],
+    );
+    return tokens;
   }
   const verification = await bothLinks("verify");
   await post("verify", { token: verification[0] });
@@ -300,7 +246,7 @@ try {
     "Incorrect username, email or password",
   );
   await expect(loginAlert).toBeInViewport();
-  await expect(a.getByRole("link", { name: /My beta emails/ })).toBeVisible();
+  await expect(a.getByRole("link", { name: /My beta emails/ })).toHaveCount(0);
   await a.locator(".dismissAccount").click();
   console.log("In-game login error visible");
   await post("login", { login: username, password });
@@ -477,24 +423,7 @@ try {
       ),
     );
   }
-  console.log(
-    "BETA badge, tester session, discovery and two-driver WSS passed",
-  );
-  await a.goto(origin + "/beta/inbox");
-  await a.getByRole("button", { name: "Sign out of beta" }).click();
-  await a.waitForURL(origin + "/beta/login");
-  const old = saved.cookies.find((c) => c.name === "__Host-rum_beta").value;
-  assert.equal(await probe("/beta/inbox", old), 303);
-  assert.equal(await probe("/account/me", old), 401);
-  assert.equal(await probe("/rooms", old), 401);
-  assert.equal(await probe("/", old), 401);
-  assert.equal(
-    await b.evaluate(async () => (await fetch("/beta/inbox")).status),
-    200,
-  );
-  assert.equal(await probe("/health", old), 401);
-  assert.equal(await probe("/test/room", old, true), 401);
-  console.log("Revoked sessions rejected on API and WSS");
+  console.log("BETA badge, guest access, discovery and two-driver WSS passed");
 } finally {
   await browser.close();
 }

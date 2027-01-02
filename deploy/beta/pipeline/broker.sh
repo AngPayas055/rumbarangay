@@ -33,8 +33,8 @@ healthy(){
   curl -fsS --max-time 5 https://rooms.rumbarangay.com/health -o /dev/null
 }
 gate(){
-  [[ $(curl -sS --max-time 6 -o /dev/null -w '%{http_code}' https://beta.rumbarangay.com/health) == 401 ]] &&
-  [[ $(curl -sS --max-time 6 -o /dev/null -w '%{http_code}' https://beta.rumbarangay.com/account/me) == 401 ]]
+  [[ $(curl -sS --max-time 6 -o /dev/null -w '%{http_code}' https://beta.rumbarangay.com/health) == 200 ]] &&
+  [[ $(curl -sS --max-time 6 -o /dev/null -w '%{http_code}' https://beta.rumbarangay.com/beta/inbox) == 404 ]]
 }
 check(){
   local v=$1 s
@@ -81,8 +81,8 @@ done
 for volume in pg17 outbox; do
   [[ $(docker volume inspect -f '{{index .Labels "com.docker.compose.project"}}' "rumbarangay-beta_$volume") == rumbarangay-beta ]]
 done
-# No active beta WebSocket connections or pending results at cutover.
-docker exec rumbarangay-beta-beta-rooms-1 sh -ec 'test -z "$(ls -A /app/backend/outbox)"; awk '\''$2 ~ /:0A07$/ && $4=="01"{n++}END{exit(n>0)}'\'' /proc/net/tcp /proc/net/tcp6'
+# Connected clients may reconnect after downtime. Snapshot checks the queue again after stop.
+docker exec rumbarangay-beta-beta-rooms-1 sh -ec 'test -z "$(ls -A /app/backend/outbox)"'
 size=$(aws s3api head-object --bucket "$bucket" --key "releases/$id" --query ContentLength --output text)
 [[ $size =~ ^[0-9]{1,9}$ && $size -lt 400000000 ]]
 modified=$(get releases)
