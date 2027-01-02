@@ -13,7 +13,15 @@ import { Lights } from "./race-ui";
 import { Menu, Toolbar } from "./menu";
 import { preferences } from "../game/preferences";
 import { Minimap, type MarkerUpdate } from "./minimap";
-export default function Game() {
+import { Launch } from "./install";
+export default function Page() {
+  return (
+    <Launch>
+      <Game />
+    </Launch>
+  );
+}
+function Game() {
   const [settings, show] = useState(false);
   const keys = controls((s) => s.value.keys);
   const online = useNetwork((s) => s.open);

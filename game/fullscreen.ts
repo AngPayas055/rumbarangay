@@ -17,7 +17,14 @@ export function canRecommend() {
     !document.fullscreenElement
   );
 }
+export function isMobileBrowser() {
+  return (
+    /Android|iPhone|iPad|iPod|Mobile|IEMobile/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  );
+}
 export function initialPrompt() {
+  if (isMobileBrowser()) return false;
   if (!matchMedia("(pointer: coarse)").matches || !canRecommend()) return false;
   try {
     seen = seen || sessionStorage.getItem(key) === "1";

@@ -11,7 +11,7 @@ try {
     "application/manifest+json",
   );
   expect((await manifest.json()).display).toBe("standalone");
-  for (const mode of ["desktop", "android", "ios", "standalone"]) {
+  for (const mode of ["desktop", "android", "ios", "messenger", "standalone"]) {
     const p = await browser.newPage({
       viewport: {
         width: mode === "desktop" ? 1280 : 667,
@@ -23,9 +23,14 @@ try {
       sessionStorage.setItem("rumbarangay.fullscreen.seen", "1");
       if (m === "standalone")
         Object.defineProperty(navigator, "standalone", { value: true });
-      if (m === "ios" || m === "android")
+      if (m !== "desktop")
         Object.defineProperty(navigator, "userAgent", {
-          value: m === "ios" ? "iPhone" : "Android",
+          value:
+            m === "ios"
+              ? "iPhone"
+              : m === "messenger"
+                ? "Android FBAN/Messenger"
+                : "Android",
         });
       localStorage.setItem("pwa-check", "kept");
     }, mode);
@@ -39,26 +44,39 @@ try {
       "crossorigin",
       "use-credentials",
     );
-    await expect(p.locator(".pwaUpdate")).toBeVisible({ timeout: 20000 });
-    const install = p.locator(".pwaInstall");
-    if (mode === "standalone") await expect(install).toHaveCount(0);
-    else {
-      await install.click();
-      await expect(p.locator(".pwaPlatforms [aria-pressed=true]")).toHaveText(
-        mode === "ios"
-          ? "iPhone / iPad"
-          : mode === "android"
-            ? "Android"
-            : "Desktop",
-      );
-      await p.getByText("Got it", { exact: true }).click();
-      await p.evaluate(() => {
-        const e = new Event("beforeinstallprompt");
-        e.prompt = async () => window.dispatchEvent(new Event("appinstalled"));
-        window.dispatchEvent(e);
-      });
-      await install.click();
+    const install = p.locator(".pwaInstall"),
+      welcome = p.locator(".installStart");
+    if (mode === "desktop" || mode === "standalone") {
+      await expect(p.locator(".pwaUpdate")).toBeVisible({ timeout: 20000 });
       await expect(install).toHaveCount(0);
+      await expect(welcome).toHaveCount(0);
+    } else {
+      await expect(welcome).toBeVisible({ timeout: 20000 });
+      if (mode === "messenger")
+        await expect(welcome).toContainText("external browser");
+      await p.setViewportSize({ width: 390, height: 844 });
+      await expect(welcome.locator(".startContinue")).toBeInViewport();
+      await p.setViewportSize({ width: 667, height: 375 });
+      await welcome.locator(".startPrimary").click();
+      await expect(welcome).toContainText(
+        mode === "ios" ? "In Safari" : "In Chrome",
+      );
+      await welcome.locator(".startContinue").click();
+      await expect(install).toBeVisible({ timeout: 20000 });
+      await p.reload();
+      await expect(install).toBeVisible({ timeout: 20000 });
+      await expect(welcome).toHaveCount(0);
+      if (mode === "android") {
+        await p.evaluate(() => {
+          const e = new Event("beforeinstallprompt");
+          e.prompt = async () =>
+            window.dispatchEvent(new Event("appinstalled"));
+          window.dispatchEvent(e);
+        });
+        await install.click();
+        await welcome.locator(".startPrimary").click();
+        await expect(install).toHaveCount(0);
+      }
     }
     if (mode === "desktop") {
       await p.context().addCookies([{ name: "dummy", value: "keep", url }]);

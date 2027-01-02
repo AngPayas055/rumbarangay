@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import build from "../build-info.json";
-import { isStandalone } from "../game/fullscreen";
-import { useBackdrop } from "./use-backdrop";
+import { isMobileBrowser, isStandalone } from "../game/fullscreen";
+import { Backdrop } from "./backdrop";
 import "./install.css";
 
 type InstallEvent = Event & {
@@ -23,44 +23,34 @@ if (typeof window !== "undefined") {
   });
 }
 
-const help = {
-  Android:
-    "Open in Chrome. Tap the three dots, then Add to Home screen and Install. If only Create shortcut appears, you can still launch from your home screen.",
-  "iPhone / iPad":
-    "Open in Safari. Tap Share, then Add to Home Screen. Turn on Open as Web App if shown, then tap Add.",
-  Desktop:
-    "In Chrome or Edge, use the install icon in the address bar or the browser menu under Apps or Cast, save, and share. On a Mac, Safari also offers File > Add to Dock.",
-};
-type Platform = keyof typeof help;
-function platform(): Platform {
-  if (/Android/i.test(navigator.userAgent)) return "Android";
-  if (
-    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
-  )
-    return "iPhone / iPad";
-  return "Desktop";
+const seenKey = "rumbarangay.install.dismissed.v1";
+let dismissed = false;
+
+function deviceInfo() {
+  const ua = navigator.userAgent;
+  const ios =
+    /iPad|iPhone|iPod/i.test(ua) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const embedded =
+    /FBAN|FBAV|FB_IAB|Messenger|Instagram|TikTok|musical_ly|Bytedance|Line\/|Snapchat|MicroMessenger|Twitter|LinkedInApp|GSA\/|; wv\)/i.test(
+      ua,
+    ) ||
+    (ios && /AppleWebKit/i.test(ua) && !/Safari|CriOS|FxiOS|EdgiOS/i.test(ua));
+  return { ios, embedded };
 }
 
-export function Install() {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [hidden, hide] = useState(true);
-  const [device, setDevice] = useState<Platform>("Desktop");
-  const [update, setUpdate] = useState(false);
-  const backdrop = useBackdrop(() => dialog.current?.close());
+function installedMode() {
+  return (
+    installed ||
+    isStandalone() ||
+    document.referrer.startsWith("android-app://org.chromium.webapk.")
+  );
+}
+
+export function Launch({ children }: { children: React.ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [welcome, setWelcome] = useState(false);
   useEffect(() => {
-    const media = matchMedia(
-      "(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)",
-    );
-    function sync() {
-      const active = installed || isStandalone();
-      if (active) dialog.current?.close();
-      hide(active);
-    }
-    sync();
-    window.addEventListener("rum-install", sync);
-    media.addEventListener("change", sync);
-    document.addEventListener("fullscreenchange", sync);
     if (
       isSecureContext &&
       "serviceWorker" in navigator &&
@@ -69,6 +59,166 @@ export function Install() {
       void navigator.serviceWorker
         .register("/sw.js", { updateViaCache: "none" })
         .catch(() => {});
+    try {
+      dismissed ||= localStorage.getItem(seenKey) === "1";
+    } catch {}
+    const frame = requestAnimationFrame(() => {
+      setWelcome(
+        isMobileBrowser() && !installedMode() && !dismissed && !location.hash,
+      );
+      setReady(true);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  if (!ready) return null;
+  if (!welcome) return children;
+  return (
+    <InstallScreen
+      done={() => {
+        dismissed = true;
+        try {
+          localStorage.setItem(seenKey, "1");
+        } catch {}
+        setWelcome(false);
+      }}
+    />
+  );
+}
+
+function InstallScreen({ done }: { done: () => void }) {
+  const { ios, embedded } = deviceInfo();
+  const [guide, show] = useState(false);
+  const [waiting, wait] = useState(false);
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current!;
+    const sync = () => {
+      if (installedMode()) done();
+      else if (pending) show(false);
+    };
+    if (!installedMode()) dialog.showModal();
+    else done();
+    window.addEventListener("rum-install", sync);
+    return () => {
+      window.removeEventListener("rum-install", sync);
+      dialog.close();
+    };
+  }, [done]);
+  async function start() {
+    if (pending && !embedded && !ios) {
+      const event = pending;
+      pending = undefined;
+      wait(true);
+      try {
+        const result = await event.prompt();
+        if (result?.outcome === "accepted") {
+          installed = true;
+          window.dispatchEvent(new Event("rum-install"));
+          return;
+        }
+      } catch {
+        /* Browser menu fallback */
+      } finally {
+        wait(false);
+      }
+    }
+    show(true);
+  }
+  const browser = ios ? "Safari" : "Chrome";
+  return (
+    <dialog
+      ref={ref}
+      className="installStart"
+      aria-labelledby="start-title"
+      onCancel={done}
+    >
+      <div className="startGrid">
+        <div className="startArt" aria-hidden="true">
+          <svg viewBox="0 0 440 320" preserveAspectRatio="xMidYMid slice">
+            <Backdrop file="juanico" />
+            <path fill="#0c1932" d="M0 320 162 170H278L440 320Z" />
+            <path
+              fill="#42ffe1"
+              d="M0 308 161 170H166L0 320ZM440 308 279 170H274L440 320Z"
+            />
+            <path
+              fill="#ffe341"
+              d="M218 185h4l2 12h-8zm-5 35h14l5 38h-24zm-9 73h32l5 27h-42z"
+            />
+            <g transform="translate(211 165) rotate(-9)">
+              <path
+                fill="#07263b"
+                stroke="#6cffe8"
+                strokeWidth="3"
+                d="M-61 -62H78L60 65H-79Z"
+              />
+              <path fill="#ffdf38" d="M7 -48 -34 7H-6L-12 48 33 -11H5Z" />
+            </g>
+          </svg>
+          <div>01 &nbsp; / &nbsp; SAN JUANICO CIRCUIT</div>
+        </div>
+        <div className="startCopy">
+          <div className="startFlag">
+            &#9648;&#9648;&#9648; &nbsp; {build.environment.toUpperCase()}{" "}
+            &nbsp; / &nbsp; MOBILE
+          </div>
+          <h1 id="start-title">
+            RUMBA<span>RANGAY</span>
+          </h1>
+          <div aria-live="polite">
+            {embedded && (
+              <p>
+                Open the &#8943; menu and choose{" "}
+                <strong>Open in {browser}</strong> or Open in external browser.
+                If unavailable, copy this link into {browser}.
+              </p>
+            )}
+            {guide ? (
+              <p>
+                {ios
+                  ? "In Safari, tap Share \u2192 Add to Home Screen. Enable Open as Web App if shown, then tap Add."
+                  : "In Chrome, tap \u22ee \u2192 Add to Home screen \u2192 Install."}
+              </p>
+            ) : (
+              !embedded && (
+                <p>
+                  Launch from your home screen and race in fullscreen. Play as a
+                  guest or sign in to save your progress.
+                </p>
+              )
+            )}
+          </div>
+          {!guide && (
+            <button className="startPrimary" disabled={waiting} onClick={start}>
+              &#8595; &nbsp; Install Game
+            </button>
+          )}
+          <button className="startContinue" onClick={done}>
+            Continue in Browser
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+export function Install() {
+  const [hidden, hide] = useState(true);
+  const [open, setOpen] = useState(false);
+  const [update, setUpdate] = useState(false);
+  useEffect(() => {
+    const media = matchMedia(
+      "(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)",
+    );
+    function sync() {
+      const active = installedMode() || !isMobileBrowser();
+      if (active) setOpen(false);
+      hide(active);
+    }
+    sync();
+    window.addEventListener("rum-install", sync);
+    media.addEventListener("change", sync);
+    document.addEventListener("fullscreenchange", sync);
     return () => {
       window.removeEventListener("rum-install", sync);
       media.removeEventListener("change", sync);
@@ -111,20 +261,6 @@ export function Install() {
       document.removeEventListener("visibilitychange", check);
     };
   }, []);
-  async function install() {
-    if (pending) {
-      const event = pending;
-      pending = undefined;
-      try {
-        await event.prompt();
-        return;
-      } catch {
-        /* Show manual steps below. */
-      }
-    }
-    setDevice(platform());
-    dialog.current?.showModal();
-  }
   return (
     <>
       {update && (
@@ -133,38 +269,11 @@ export function Install() {
         </button>
       )}
       {!hidden && (
-        <button className="pwaInstall" onClick={install}>
-          &#8595; Install App
+        <button className="pwaInstall" onClick={() => setOpen(true)}>
+          &#8595; Install Game
         </button>
       )}
-      <dialog
-        ref={dialog}
-        className="pwaGuide"
-        aria-labelledby="install-title"
-        {...backdrop}
-      >
-        <div className="pwaEyebrow">RUMBARANGAY / {build.environment}</div>
-        <h2 id="install-title">Install App</h2>
-        <div className="pwaPlatforms">
-          {(Object.keys(help) as Platform[]).map((k) => (
-            <button
-              key={k}
-              aria-pressed={device === k}
-              onClick={() => setDevice(k)}
-            >
-              {k}
-            </button>
-          ))}
-        </div>
-        <p aria-live="polite">{help[device]}</p>
-        <p>
-          {!globalThis.isSecureContext ? "Installation requires HTTPS. " : ""}
-          Use a regular browser window. Online access is required to play.
-        </p>
-        <button className="pwaDone" onClick={() => dialog.current?.close()}>
-          Got it
-        </button>
-      </dialog>
+      {open && !hidden && <InstallScreen done={() => setOpen(false)} />}
     </>
   );
 }

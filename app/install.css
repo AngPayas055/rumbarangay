@@ -3,8 +3,7 @@
   gap: clamp(4px, 1vw, 10px);
 }
 .circuitScreen .circuitTitle .pwaInstall,
-.circuitScreen .circuitTitle .pwaUpdate,
-.pwaGuide .pwaDone {
+.circuitScreen .circuitTitle .pwaUpdate {
   color: #04182c;
   background: #5cfce1;
   border: 1px solid #acffed;
@@ -16,73 +15,126 @@
   background: #ffdd45;
   border-color: #ffe998;
 }
-.pwaGuide {
+.installStart {
   position: fixed;
   inset: 0;
-  margin: auto;
-  width: min(445px, 92vw);
-  max-height: 88dvh;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border: none;
+  padding: 0;
+  margin: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  touch-action: pan-y;
-  border-radius: 18px;
-  border: 1px solid #3dc7c4;
-  padding: clamp(14px, 3vh, 24px);
-  background: linear-gradient(145deg, #102e50, #07172e);
-  color: #f2faff;
-  text-align: left;
+  background:
+    radial-gradient(ellipse at top left, #154967, transparent 68%), #061329;
+  color: white;
   font:
-    normal 15px/1.45 Arial,
+    normal 16px/1.45 Arial,
     sans-serif;
+  text-align: left;
   letter-spacing: normal;
 }
-.pwaGuide::backdrop {
-  background: #02091dcc;
+.installStart::backdrop {
+  background: #061329;
 }
-.pwaGuide .pwaEyebrow {
-  color: #68ffe7;
-  font: bold 11px Arial;
-  letter-spacing: 2px;
-  text-transform: uppercase;
+.startGrid {
+  margin: auto;
+  width: min(100%, 1040px);
+  min-height: 100%;
+  display: grid;
+  align-content: center;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 4vw;
+  padding: max(14px, env(safe-area-inset-top))
+    max(5vw, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom))
+    max(5vw, env(safe-area-inset-left));
 }
-.circuitScreen .pwaGuide h2 {
-  font: italic 1000 28px Arial;
-  margin: 5px 0 12px;
-  color: white;
+.startArt {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  background: linear-gradient(#156ba1, #ff9964 48%, #084568 55%, #07162e);
+  border: 1px solid #75ffe747;
 }
-.pwaPlatforms {
-  display: flex;
-  gap: 4px;
-}
-.circuitScreen .pwaGuide button {
-  position: static;
-  flex: 1;
-  width: auto;
-  min-height: 40px;
-  font: bold 13px Arial;
-  padding: 5px;
-  letter-spacing: 0;
-  margin: 0;
-  border-radius: 9px;
-  white-space: normal;
-}
-.circuitScreen .pwaGuide button[aria-pressed="true"] {
-  background: #135361;
-  color: #6dffe9;
-  border-color: currentColor;
-}
-.circuitScreen .pwaGuide p {
-  margin: 12px 0;
-  line-height: 1.4;
-}
-.circuitScreen .pwaGuide p + p {
-  font-size: 13px;
-  color: #b9cce2;
-}
-.circuitScreen .pwaGuide .pwaDone {
+.startArt svg {
+  display: block;
   width: 100%;
-  background: #63ffe4;
-  color: #071532;
+  height: min(78dvh, 40vw);
+}
+.startArt div {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  background: #041225ed;
+  color: #80ffec;
+  padding: 10px 14px;
+  font: bold 10px monospace;
+  letter-spacing: 1px;
+}
+.startFlag {
+  color: #60ffe9;
+  font: bold 11px monospace;
+  letter-spacing: 2px;
+}
+dialog.installStart .startCopy h1 {
+  margin: 6px 0 0;
+  font:
+    italic 1000 min(4.9vw, 48px)/1.1 Arial,
+    sans-serif;
+  color: white;
+  letter-spacing: -0.055em;
+  transform: skew(-5deg);
+}
+.startCopy h1 span {
+  color: #ffdc36;
+}
+dialog.installStart .startCopy p {
+  font: normal clamp(14px, 1.8vw, 17px)/1.45 Arial;
+  color: #c2d9f1;
+  margin: 12px 0;
+}
+dialog.installStart .startCopy button {
+  position: static;
+  width: 100%;
+  min-height: 46px;
+  display: block;
+  margin: 8px 0 0;
+  padding: 10px;
+  letter-spacing: 0;
+  font: italic 900 16px Arial;
+  border-radius: 12px;
+  touch-action: manipulation;
+}
+dialog.installStart .startCopy .startPrimary {
+  background: #ffdc36;
+  color: #09152d;
+  border: 1px solid #fff395;
+  box-shadow: 0 4px 24px #ffd8331c;
+}
+dialog.installStart .startCopy .startContinue {
+  background: #132b48;
+  color: white;
+  border: 1px solid #54718d;
+}
+@media (orientation: portrait) {
+  .startGrid {
+    grid-template-columns: 1fr;
+    gap: 3.5dvh;
+    max-width: 540px;
+    padding-inline: 7vw;
+  }
+  .startArt svg {
+    height: min(40dvh, 76vw);
+  }
+  dialog.installStart .startCopy h1 {
+    font-size: min(9.9vw, 48px);
+  }
+  .startCopy {
+    text-align: center;
+  }
 }
 @media (max-width: 740px) {
   .circuitScreen .circuitTitle small {

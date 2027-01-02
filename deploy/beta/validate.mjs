@@ -147,9 +147,7 @@ try {
   assert.equal(app.name, "Rumbarangay Beta");
   assert.equal(app.display, "standalone");
   await session.detach();
-  await expect(a.getByRole("button", { name: /Install App/ })).toBeVisible({
-    timeout: 20000,
-  });
+  await expect(a.locator(".pwaInstall, .installStart")).toHaveCount(0);
   const b = await open();
   async function post(action, data = {}, expected = 200, page = a) {
     const result = await page.evaluate(
