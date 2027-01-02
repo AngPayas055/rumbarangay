@@ -121,7 +121,10 @@ const browser = await chromium.launch({
 });
 try {
   async function open() {
-    const p = await browser.newPage({ viewport: { width: 1200, height: 750 } });
+    const context = await browser.newContext({
+      viewport: { width: 1200, height: 750 },
+    });
+    const p = await context.newPage();
     p.setDefaultTimeout(20000);
     await p.goto(origin);
     await expect(
@@ -387,7 +390,7 @@ try {
   );
   await post("logout", {}, 200, b);
   await post("logout");
-  console.log("Isolated tester inboxes and reset link passed");
+  console.log("Recipient isolation and beta reset links passed");
   // Direct API logout does not update the already mounted game menu.
   await Promise.all([a.reload(), b.reload()]);
   const click = (page, name) =>
